@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { npcsInRegion, NPC_MAP } from "@/data/npcs";
 import { REGION_MAP } from "@/data/regions";
 import { ITEM_MAP } from "@/data/items";
@@ -125,7 +125,7 @@ function NpcQuests({ npc, state, setMsg }: { npc: NpcDef; state: GameState; setM
 
 function ShopSection({ npc, state, setMsg }: { npc: NpcDef; state: GameState; setMsg: (s: string) => void }) {
   const [mode, setMode] = useState<"buy" | "sell">("buy");
-  const gear = useMemo(() => shopEquipmentStock(state, state.world.currentRegion), [state.world.currentRegion]);
+  const gear = shopEquipmentStock(state.world.currentRegion);
 
   return (
     <Panel

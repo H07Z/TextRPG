@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+
+  // Your Worker name — this also becomes your free subdomain:
+  //   https://texting-now.<your-subdomain>.workers.dev
+  "name": "texting-now",
+  "compatibility_date": "2026-01-01",
+
+  // Pure static deployment: Cloudflare serves ./out straight from its edge.
+  // There is no server-side code, so this runs entirely inside the free plan
+  // (static asset requests are unlimited and do not burn Worker invocations).
+  //
+  // Build it first with:  BUILD_TARGET=static npx next build
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "single-page-application"
+  }
+}

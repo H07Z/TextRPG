@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Typecheck & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Next.js route types
+        run: npx next typegen
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      # Full server build (API routes + Postgres cloud saves).
+      - name: Build (server target)
+        run: npm run build
+
+      # Static build — this is what gets deployed to Cloudflare.
+      - name: Build (static target)
+        run: BUILD_TARGET=static npx next build
+
+      - name: Verify static output
+        run: test -f out/index.html && echo "static export OK"

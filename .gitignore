@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# builds
+.next/
+out/
+build/
+dist/
+.open-next/
+.vercel/
+.wrangler/
+
+# environment — NEVER commit real credentials
+.env
+.env.local
+.env*.local
+.dev.vars
+
+# typescript / next
+next-env.d.ts
+*.tsbuildinfo
+cloudflare-env.d.ts
+
+# logs
+npm-debug.log*
+yarn-error.log*
+*.log
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

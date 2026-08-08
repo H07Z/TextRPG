@@ -5,7 +5,7 @@ import { EQUIP_MAP, RARITY_META, RARITY_ORDER, SLOTS } from "@/data/equipment";
 import { ITEM_MAP } from "@/data/items";
 import { fmt } from "@/game/formulas";
 import { equipItem, findOwned, INVENTORY_CAP, inventoryUsed, isEquipped, salvageEquipment, sellEquipment, unequipItem } from "@/game/state";
-import { sellItem, useItem } from "@/game/engine";
+import { sellItem, consumeItem } from "@/game/engine";
 import { store } from "@/game/store";
 import type { GameState, ItemCategory, SlotId } from "@/game/types";
 import { Chip, Empty, EquipTooltip, Hint, ItemTooltip, Panel, RarityText } from "../ui";
@@ -191,7 +191,7 @@ export default function InventoryPanel({ state }: { state: GameState }) {
                       <button
                         className="btn btn-sm"
                         disabled={!def.use}
-                        onClick={() => { const r = store.act((s) => useItem(s, stack.id)); setMsg(r?.message ?? ""); }}
+                        onClick={() => { const r = store.act((s) => consumeItem(s, stack.id)); setMsg(r?.message ?? ""); }}
                       >
                         USE
                       </button>

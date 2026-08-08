@@ -39,12 +39,13 @@ const NAV: { id: Tab; label: string; icon: string }[] = [
 export default function Page() {
   const { state } = useGame();
   const [tab, setTab] = useState<Tab>("home");
-  const [booted, setBooted] = useState(false);
 
   useEffect(() => {
     store.boot();
-    setBooted(true);
   }, []);
+
+  // `boot()` emits, so the store subscription re-renders us once it is ready.
+  const booted = store.booted;
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -55,10 +56,6 @@ export default function Page() {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
-
-  useEffect(() => {
-    if (state?.combat?.active) setTab("combat");
-  }, [state?.combat?.active]);
 
   useEffect(() => {
     const t = setInterval(() => store.saveNow(), 30000);

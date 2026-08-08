@@ -9,6 +9,12 @@ import type { ClassId, GameState, NotificationItem } from "./types";
 const LS_KEY = "texting-now:save:v3";
 const LS_SETTINGS = "texting-now:settings";
 
+/**
+ * Static builds ship without API routes, so skip the network entirely rather
+ * than firing requests that can only 404. Gameplay is unaffected either way.
+ */
+export const CLOUD_ENABLED = process.env.NEXT_PUBLIC_BUILD_TARGET !== "static";
+
 type Listener = () => void;
 
 class GameStore {
@@ -124,13 +130,14 @@ class GameStore {
   }
 
   private queueServerSync() {
+    if (!CLOUD_ENABLED) return;
     if (this.syncTimer) clearTimeout(this.syncTimer);
     this.syncTimer = setTimeout(() => this.syncServer(), 5000);
   }
 
   async syncServer(force = false): Promise<boolean> {
     const s = this.state;
-    if (!s || typeof window === "undefined") return false;
+    if (!s || typeof window === "undefined" || !CLOUD_ENABLED) return false;
     try {
       const stats = computeStats(s);
       const res = await fetch("/api/save", {

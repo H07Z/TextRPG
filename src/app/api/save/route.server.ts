@@ -1,10 +1,14 @@
-import { db } from "@/db";
+import { getDb } from "@/db";
 import { saves, renown, chronicle } from "@/db/schema";
 import { eq, desc, sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
+const DISABLED = { error: "cloud saves are disabled on this deployment", database: "disabled" };
+
 export async function GET(request: Request) {
+  const db = getDb();
+  if (!db) return Response.json(DISABLED, { status: 503 });
   const url = new URL(request.url);
   const slot = url.searchParams.get("slot");
   if (!slot) return Response.json({ error: "slot required" }, { status: 400 });
@@ -18,6 +22,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const db = getDb();
+  if (!db) return Response.json(DISABLED, { status: 503 });
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -27,7 +34,7 @@ export async function POST(request: Request) {
   const slotKey = String(body.slotKey ?? "");
   if (!slotKey) return Response.json({ error: "slotKey required" }, { status: 400 });
 
-  const characterName = String(body.characterName ?? "Unknown");
+  const characterName = String(body.characterName ?? "Unknown").slice(0, 40);
   const classId = String(body.classId ?? "ironsworn");
   const level = Number(body.level ?? 1);
   const combatPower = Math.round(Number(body.combatPower ?? 0));
@@ -78,6 +85,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const db = getDb();
+  if (!db) return Response.json(DISABLED, { status: 503 });
   const url = new URL(request.url);
   const slot = url.searchParams.get("slot");
   if (!slot) return Response.json({ error: "slot required" }, { status: 400 });
@@ -91,6 +100,8 @@ export async function DELETE(request: Request) {
 }
 
 export async function PATCH() {
+  const db = getDb();
+  if (!db) return Response.json({ board: [] });
   try {
     const board = await db.select().from(renown).orderBy(desc(renown.combatPower)).limit(20);
     return Response.json({ board });

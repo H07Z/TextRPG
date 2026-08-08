@@ -282,7 +282,7 @@ export function startRift(state: GameState, wave = 1): { ok: boolean; message: s
 }
 
 /* ------------------------------------------------------------------ shops */
-export function shopEquipmentStock(state: GameState, regionId: string): string[] {
+export function shopEquipmentStock(regionId: string): string[] {
   const tier = REGION_TIER[regionId] ?? 1;
   const day = Math.floor(Date.now() / 86400000);
   const pool = [...equipmentByTier(tier), ...equipmentByTier(Math.max(1, tier - 1))].filter(
@@ -339,7 +339,8 @@ export function sellItem(state: GameState, itemId: string, qty = 1): { ok: boole
   return { ok: true, message: `Sold ${item.name} ×${qty} for ${value.toLocaleString()} gold.` };
 }
 
-export function useItem(state: GameState, itemId: string): { ok: boolean; message: string } {
+/** Consume a usable item outside of combat. (Not a React hook — named to avoid the `use*` convention.) */
+export function consumeItem(state: GameState, itemId: string): { ok: boolean; message: string } {
   const item = ITEM_MAP[itemId];
   if (!item?.use) return { ok: false, message: "Nothing happens." };
   if (!removeItem(state, itemId, 1)) return { ok: false, message: "You have none left." };
