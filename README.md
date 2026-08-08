@@ -80,13 +80,14 @@ your database credentials are never committed.
 ### 2. Connect Cloudflare
 
 Cloudflare Dashboard → **Workers & Pages** → **Create** → **Import a repository**
-→ pick your repo, then set:
+→ pick your repo. Make sure you land on a **Workers** project (not the classic
+**Pages** product — the two are separate products with different config
+formats; if the wizard offers a choice, pick Workers).
 
-| Setting | Value |
-|---|---|
-| Build command | `BUILD_TARGET=static npx next build` |
-| Build output directory | `out` |
-| Deploy command | *(leave empty)* |
+`wrangler.jsonc` builds itself: it contains a `build.command` that runs
+`next build` automatically every time Cloudflare deploys, so you can leave the
+dashboard's **Build command** field empty and its **Deploy command** at the
+default `npx wrangler deploy`. Nothing else needs to be configured.
 
 Save and deploy. You get `https://texting-now.<your-subdomain>.workers.dev`,
 free, with automatic HTTPS and redeploys on every push.
@@ -94,12 +95,16 @@ free, with automatic HTTPS and redeploys on every push.
 **Prefer the CLI?**
 
 ```bash
-BUILD_TARGET=static npx next build
-npx wrangler deploy          # uses wrangler.jsonc
+npx wrangler deploy          # builds via wrangler.jsonc's build.command, then ships ./out
 ```
 
 **Prefer GitHub Actions?** `.github/workflows/deploy-cloudflare.yml` is ready —
 just add the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets.
+
+**If you already created the Cloudflare project before this fix:** open its
+**Settings → Build**, clear the Build command field (or leave it — it's
+harmless either way now), keep Deploy command as `npx wrangler deploy`, and
+push again. The commit alone will trigger a corrected redeploy.
 
 ### 3. Custom domain
 
@@ -140,7 +145,9 @@ on a Node host and keep Cloudflare in front for DNS:
 
 | Symptom | Cause & fix |
 |---|---|
-| Cloudflare build fails on `next build` | Missing `BUILD_TARGET=static`. Without it Next emits a server build and no `out/` directory. |
+| Cloudflare build fails, log path is `.../.wrangler/logs/...` | Almost always means `./out` didn't exist when Wrangler tried to upload it — check the actual error text a few lines above that path in the Cloudflare build log. `wrangler.jsonc`'s `build.command` now builds it automatically on every deploy, so this should no longer happen; if it still does, confirm the project is a **Workers** project, not classic **Pages** (they read config differently). |
+| `Error: Missing entry-point to Worker script or to assets directory` | The `assets.directory` in `wrangler.jsonc` doesn't exist yet. Run `npx wrangler deploy` locally — its `build.command` should print `[custom build]` lines and generate `./out` before uploading. If it doesn't, your Wrangler version predates custom-build support; run `npm i -D wrangler@latest`. |
+| `A wrangler.toml/json file was found but it does not appear valid... pages_build_output_dir` | Your Cloudflare project is classic **Pages**, which uses a different config shape than the **Workers** `assets` field this repo uses. Recreate the project as a **Workers** project (Workers & Pages → Create → Import a repository → Workers), or just set Pages' dashboard **Build command** to `BUILD_TARGET=static npx next build` and **Build output directory** to `out` and delete `wrangler.jsonc`. |
 | `/api/*` returns 404 in production | Expected on the static build — API routes are excluded by design. Use the Vercel path if you need them. |
 | `Module not found: route.js` after editing routes | Stale generated types. `rm -rf .next && npx next typegen`. |
 | `drizzle-kit push` hangs on a cloud database | Use the **direct/unpooled** connection string, not the pooled one. |

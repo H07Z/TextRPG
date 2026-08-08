@@ -1,16 +1,21 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-
   // Your Worker name — this also becomes your free subdomain:
   //   https://texting-now.<your-subdomain>.workers.dev
   "name": "texting-now",
   "compatibility_date": "2026-01-01",
 
+  // Self-building deploy: Wrangler runs this automatically before every
+  // `wrangler deploy` / `wrangler versions upload`, regardless of whatever
+  // "Build command" is (or isn't) configured in the Cloudflare dashboard.
+  // This is what actually produces the ./out directory below — without it,
+  // deploy fails looking for a folder that was never built.
+  "build": {
+    "command": "BUILD_TARGET=static npx next build"
+  },
+
   // Pure static deployment: Cloudflare serves ./out straight from its edge.
   // There is no server-side code, so this runs entirely inside the free plan
   // (static asset requests are unlimited and do not burn Worker invocations).
-  //
-  // Build it first with:  BUILD_TARGET=static npx next build
   "assets": {
     "directory": "./out",
     "not_found_handling": "single-page-application"
