@@ -17,6 +17,8 @@ export const SAVE_VERSION = 4;
 export const INVENTORY_CAP = 140;
 /** Points the player distributes during character creation. */
 export const STARTING_ATTRIBUTE_POINTS = 5;
+/** How much each prior boss kill buffs its next encounter (HP, ATK, gold). */
+export const BOSS_SCALE_PER_KILL = 0.022;
 
 /* ------------------------------------------------------------------ notifications */
 let notifSeq = 1;
@@ -111,6 +113,7 @@ export function createGame(
     amity: {},
     amityVisits: {},
     pendingUniqueQuest: null,
+    bossDefeatScale: {},
     createdAt: Date.now(),
   };
 
@@ -613,6 +616,11 @@ export function recordKill(state: GameState, monster: MonsterDef) {
   if (monster.rank === "boss" || monster.rank === "world") {
     state.stats.bossKills += 1;
     state.world.bossDefeats[monster.id] = (state.world.bossDefeats[monster.id] ?? 0) + 1;
+    // Each boss kill slightly hardens the next encounter — very visible on
+    // Old Marrowbark who the player fights repeatedly.  Gold reward grows in
+    // step so farming stays worthwhile.
+    const prev = state.bossDefeatScale[monster.id] ?? 0;
+    state.bossDefeatScale[monster.id] = prev + BOSS_SCALE_PER_KILL;
   }
   progressQuests(state, { kind: "kill", monster });
 }

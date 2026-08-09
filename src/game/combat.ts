@@ -8,6 +8,7 @@ import { rollLootTable, announceLoot, emptyRewards } from "./loot";
 import {
   addItem, clampVitals, evaluateAchievements, gainExp, gainGold, notify, progressQuests, pushLog, recordKill, removeItem,
 } from "./state";
+import { BOSS_SCALE_PER_KILL } from "./state";
 import type {
   CombatLogLine, CombatState, DungeonDifficulty, GameState, MonsterDef, StatBlock, StatusInstance, StatusSeed,
 } from "./types";
@@ -86,7 +87,11 @@ export interface StartOptions {
 export function startCombat(state: GameState, monsterId: string, opts: StartOptions = {}): boolean {
   const base = MONSTER_MAP[monsterId];
   if (!base) return false;
-  const m = monsterScaled(base, opts.statMult ?? 1);
+  // Apply accumulated defeat-based scaling for bosses.
+  const bossScale = (base.rank === "boss" || base.rank === "world")
+    ? 1 + (state.bossDefeatScale[monsterId] ?? 0)
+    : 1;
+  const m = monsterScaled(base, (opts.statMult ?? 1) * bossScale);
   const c: CombatState = {
     active: true,
     monsterId,
@@ -621,8 +626,10 @@ export function resolveVictory(state: GameState) {
   const levelGap = state.character.level - k.monster.level;
   const expPenalty = levelGap > 12 ? Math.max(0.15, 1 - (levelGap - 12) * 0.07) : 1;
 
-  const exp = Math.round(k.monster.exp * diffMult * expPenalty);
-  const gold = Math.round(k.monster.gold * diffMult * (1 + luck));
+  // Boss gold scales with accumulated defeats so farming stays worthwhile.
+  const bossScale = state.bossDefeatScale[c.monsterId] ?? 0;
+  const exp = Math.round(k.monster.exp * diffMult * expPenalty * (1 + bossScale));
+  const gold = Math.round(k.monster.gold * diffMult * (1 + luck + bossScale));
   const rewards = emptyRewards();
   rewards.exp = exp;
   rewards.gold = gold;

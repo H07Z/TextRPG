@@ -2,101 +2,127 @@ import type { MonsterClass, NpcRole } from "@/game/types";
 
 /* ------------------------------------------------------------------ monsters
  * Portraits are keyed by creature family so all 90 monsters get art without
- * hand-drawing each one. Rank adds a frame/crown so elites and wardens read
- * as more dangerous at a glance.
+ * hand-drawing each one.  Rank framing (crown, aegis) marks elites/wardens.
+ * Each sprite is ~20–22 chars wide and rendered at font-size 0.52rem in the
+ * Ascii component so it reads clearly at that size.
  */
 const FAMILY_ART: Record<string, string[]> = {
   vermin: [
-    "     /\\   /\\    ",
-    "    ( o.o )     ",
-    "     > ^ <      ",
-    "   ~/     \\~    ",
+    "      /\\    /\\       ",
+    "     /  \\  /  \\     ",
+    "    ( @@o    o@@ )   ",
+    "     \\   ====   /   ",
+    "      >  ~~~~  <    ",
+    "     / /|    |\\ \\   ",
+    "    ~~/  ~~~~  \\~~   ",
   ],
   beast: [
-    "    /\\___/\\     ",
-    "   ( o   o )    ",
-    "   (  =^=  )    ",
-    "    )     (     ",
-    "   (       )    ",
-    "  ( (  ) (  ) ) ",
+    "      /\\___/\\        ",
+    "     / o   o \\       ",
+    "    |  (   )  |      ",
+    "    |   ===   |      ",
+    "     \\  ___  /       ",
+    "    /|  / \\  |\\      ",
+    "   / |  |  |  | \\    ",
+    "  (  |__|  |__|  )   ",
   ],
   plant: [
-    "    ,@@@@@,     ",
-    "  ,@@@@@@@@@,   ",
-    "  @@ (o) (o)@@  ",
-    "   '@@@ ^ @@@'  ",
-    "      \\|/|/     ",
-    "      -+-+-     ",
+    "        ,@@@,         ",
+    "     ,@@@@@@@@@,      ",
+    "    @@   o   o  @@    ",
+    "   @@  __     __ @@   ",
+    "   '@@|  ^   ^ |@@'   ",
+    "     '@@@@\\_/@@@@'    ",
+    "       ||     ||      ",
+    "       ||_   _||      ",
+    "      ~~ |___| ~~     ",
   ],
   undead: [
-    "     _____      ",
-    "    /     \\     ",
-    "   | () () |    ",
-    "    \\  ^  /     ",
-    "     |||||      ",
-    "    _|___|_     ",
+    "       _________      ",
+    "      /   ___   \\     ",
+    "     |   /   \\   |    ",
+    "     |  | () () |  |   ",
+    "     |   \\  ^  /   |   ",
+    "      \\   |||||   /    ",
+    "       |  |||||  |     ",
+    "      _|  |___|  |_    ",
+    "     ~~~~       ~~~~   ",
   ],
   construct: [
-    "   [#######]    ",
-    "   [ o   o ]    ",
-    "   [  ===  ]    ",
-    "  /[#######]\\   ",
-    "  ||       ||   ",
+    "     [###########]    ",
+    "     [  ||   ||  ]    ",
+    "     [  oo   oo  ]    ",
+    "     [   ======  ]    ",
+    "    /[###########]\\   ",
+    "   / |           | \\  ",
+    "  /  |           |  \\ ",
+    "     |           |    ",
   ],
   spirit: [
-    "    .-~~~-.     ",
-    "   /  * *  \\    ",
-    "  |    ~    |   ",
-    "   \\  ___  /    ",
-    "    ~-...-~     ",
-    "     ' ' '      ",
+    "       .-~~~~~~-.      ",
+    "     ./  *  *  *  \\.   ",
+    "    |       ~       |  ",
+    "    |    .-~~~-.    |   ",
+    "     \\   |  *  |   /    ",
+    "      '.  \\___/  .'     ",
+    "        '-.....-'       ",
+    "       ' ' ' ' '        ",
   ],
   humanoid: [
-    "     ,---,      ",
-    "    ( o o )     ",
-    "     \\ - /      ",
-    "    /|   |\\     ",
-    "     |   |      ",
-    "    /     \\     ",
+    "       ,------,        ",
+    "      (  o  o  )       ",
+    "      (   ==   )       ",
+    "       \\  --  /        ",
+    "      /|  ||  |\\       ",
+    "     / |  ||  | \\      ",
+    "    /  |__||__|  \\     ",
+    "       |      |        ",
   ],
   dragon: [
-    "      __/\\__        ",
-    "  ,--/  oo  \\--,    ",
-    " /  |  \\__/  |  \\   ",
-    "|   \\  ^^^^  /   |  ",
-    " \\   '------'   /   ",
-    "  '~~-\\    /-~~'    ",
+    "            _/\\_             ",
+    "     __,--~/    \\~--,__      ",
+    "   _/  / /   oo   \\ \\  \\_    ",
+    "  /  / / /  \\__/  \\ \\ \\  \\   ",
+    " |  | |  \\  ^^^^  /  | |  |  ",
+    "  \\  \\  '-.____.-'  /  /    ",
+    "   '-.\\   /    \\   .-'       ",
+    "      ~~~/      \\~~~         ",
   ],
   demon: [
-    "   \\  ,---,  /  ",
-    "    \\/ x x \\/   ",
-    "    | \\_^_/ |   ",
-    "    /VVVVVVV\\   ",
-    "   /  |   |  \\  ",
-    "      /   \\     ",
+    "     \\    ,----,    /     ",
+    "      \\  / x  x \\  /      ",
+    "       \\/  \\__/  \\/       ",
+    "       |   \\__/   |        ",
+    "       | /######\\ |       ",
+    "      / / |    | \\ \\      ",
+    "     / /  |    |  \\ \\     ",
+    "        _/      \\_         ",
   ],
   celestial: [
-    "   \\   ___   /  ",
-    "  --( (o o) )-- ",
-    "   /  \\ - /  \\  ",
-    "     /|   |\\    ",
-    "    / |   | \\   ",
+    "       \\    ___    /       ",
+    "     --(   (oo)   )--      ",
+    "     /    (    )    \\      ",
+    "    |    / |  | \\    |    ",
+    "     \\  /  |  |  \\  /     ",
+    "      \\/   |  |   \\/      ",
+    "           |  |            ",
   ],
   void: [
-    "   ...........  ",
-    "  . ,-------, . ",
-    "  . |  ▓ ▓  | . ",
-    "  . |   ▄   | . ",
-    "  . '-------' . ",
-    "   ...........  ",
+    "     ..................     ",
+    "    .  ,------------,  .    ",
+    "    .  |   ▓    ▓   |  .    ",
+    "    .  |     /\\     |  .    ",
+    "    .  |    /  \\    |  .    ",
+    "    .  '------------'  .    ",
+    "     ..................     ",
   ],
 };
 
 const FALLBACK_MONSTER = [
-  "     ,---,      ",
-  "    ( ? ? )     ",
-  "     \\ ~ /      ",
-  "    /|   |\\     ",
+  "       ,----,        ",
+  "      ( ?  ? )       ",
+  "       \\ ~~ /        ",
+  "      /| || |\\       ",
 ];
 
 /** Centre every row on the widest one so frames line up with the creature. */
@@ -107,95 +133,118 @@ function normalise(rows: string[]): string[] {
     const body = r.trimStart();
     const indent = r.length - body.length;
     const pad = Math.max(0, Math.floor((width - body.length) / 2));
-    // Preserve intentional indentation when it already centres the row.
     const left = Math.abs(indent - pad) <= 1 ? indent : pad;
     return " ".repeat(left) + body + " ".repeat(Math.max(0, width - left - body.length));
   });
 }
 
-export function monsterArt(family: string, rank: MonsterClass): string[] {
-  const base = FAMILY_ART[family] ?? FALLBACK_MONSTER;
-  if (rank === "boss" || rank === "world") {
-    const width = Math.max(...base.map((r) => r.replace(/\s+$/, "").length));
-    return normalise([".  \\ | /  .", "\\  WWW  /", ...base, "=".repeat(Math.max(11, width))]);
-  }
-  if (rank === "elite" || rank === "champion" || rank === "rare") {
-    return normalise(["* * * * *", ...base]);
-  }
+/** Frame or crown around the base art for rank distinction. */
+function frameRank(base: string[], rank: MonsterClass): string[] {
+  const width = Math.max(...base.map((r) => r.replace(/\s+$/, "").length));
+  const bar = "=".repeat(width);
+  const dblBar = "═".repeat(width);
+  if (rank === "world") return normalise([dblBar, ".  \\ | /  .", " \\  .W.  / ", ...base, dblBar]);
+  if (rank === "boss") return normalise([".  \\ | /  .", " \\  .W.  / ", ...base, bar]);
+  if (rank === "champion") return normalise(["★  ★  ★  ★", ...base, bar]);
+  if (rank === "elite" || rank === "rare") return normalise(["* * * * * *", ...base]);
   return normalise(base);
+}
+
+export function monsterArt(family: string, rank: MonsterClass): string[] {
+  return frameRank(FAMILY_ART[family] ?? FALLBACK_MONSTER, rank);
 }
 
 /* ------------------------------------------------------------------ NPCs */
 const ROLE_ART: Record<NpcRole, string[]> = {
   quest: [
-    "    ,-----,     ",
-    "   (  o o  )    ",
-    "    \\  -  /     ",
-    "   /|[###]|\\    ",
-    "    | ### |     ",
-    "    /     \\     ",
+    "       ,------,        ",
+    "      (  o  o  )       ",
+    "      (   ==   )       ",
+    "       \\  --  /        ",
+    "      /|[####]|\\       ",
+    "     / [######] \\      ",
+    "    /  |      |  \\     ",
+    "       |      |        ",
   ],
   merchant: [
-    "    ,-----,     ",
-    "   (  ^ ^  )    ",
-    "    \\  o  /     ",
-    "   /|[$$$]|\\    ",
-    "  [=========]   ",
-    "    /     \\     ",
+    "       ,------,        ",
+    "      ( ^    ^ )       ",
+    "      (   <>   )       ",
+    "       \\  --  /        ",
+    "      /|[$$$$$]|\\      ",
+    "     [============]    ",
+    "    / |  |  |  | \\     ",
+    "       |______|        ",
   ],
   blacksmith: [
-    "    ,-----,     ",
-    "   ( >   < )    ",
-    "    \\  ~  /     ",
-    "   /|[/#\\]|\\    ",
-    "   _|__|__|_    ",
-    "  [==ANVIL==]   ",
+    "       ,------,        ",
+    "      (  >  <  )       ",
+    "      (   ~~   )       ",
+    "       \\  --  /        ",
+    "      /|[ #\\/# ]|\\     ",
+    "     / _|######|_ \\    ",
+    "    [===========ANVIL=] ",
+    "       /       \\       ",
   ],
   trainer: [
-    "    ,-----,     ",
-    "   (  o o  )    ",
-    "    \\  -  /     ",
-    "  \\/|[ % ]|\\/   ",
-    "    | | | |     ",
-    "    /     \\     ",
+    "       ,------,        ",
+    "      (  o  o  )       ",
+    "      (   ==   )       ",
+    "       \\  --  /        ",
+    "    \\/ |[ %% ]| \\/     ",
+    "    /  |  ||  |  \\     ",
+    "    /  |  ||  |  \\     ",
+    "       |  ||  |        ",
   ],
   healer: [
-    "    ,-----,     ",
-    "   (  - -  )    ",
-    "    \\  u  /     ",
-    "   /|[ + ]|\\    ",
-    "    | +++ |     ",
-    "    /     \\     ",
+    "       ,------,        ",
+    "      (  -  -  )       ",
+    "      (   u   )        ",
+    "       \\  --  /        ",
+    "      /|[ +  ]|\\       ",
+    "     / [####+] \\       ",
+    "    /  | +  + | \\      ",
+    "       |      |        ",
   ],
   banker: [
-    "    ,-----,     ",
-    "   (  o o  )    ",
-    "    \\  =  /     ",
-    "   /|[###]|\\    ",
-    "   [ VAULT ]    ",
+    "       ,------,        ",
+    "      (  o  o  )       ",
+    "      (   =   )        ",
+    "       \\  --  /        ",
+    "      /|[#####]|\\      ",
+    "     [####VAULT####]   ",
+    "     [|   [|||]   |]   ",
+    "      [___________]    ",
   ],
   guild: [
-    "    ,-----,     ",
-    "   (  o o  )    ",
-    "    \\  ^  /     ",
-    "   /|[<*>]|\\    ",
-    "    | *** |     ",
-    "    /     \\     ",
+    "       ,------,        ",
+    "      (  o  o  )       ",
+    "      (   ^^   )       ",
+    "       \\  --  /        ",
+    "      /|[ <|> ]|\\      ",
+    "     / [| *** ] \\      ",
+    "    /  |  ***  |  \\    ",
+    "       |______|        ",
   ],
   crafter: [
-    "    ,-----,     ",
-    "   (  o o  )    ",
-    "    \\  w  /     ",
-    "   /|[~o~]|\\    ",
-    "   (  ***  )    ",
+    "       ,------,        ",
+    "      (  o  o  )       ",
+    "      (   w   )        ",
+    "       \\  --  /        ",
+    "      /|[ ~o~ ]|\\      ",
+    "     / (  ***)  \\      ",
+    "    /   |     |   \\    ",
+    "       /       \\       ",
   ],
   story: [
-    "    ,-----,     ",
-    "   (  . .  )    ",
-    "    \\  _  /     ",
-    "   /|[ ~ ]|\\    ",
-    "    |     |     ",
-    "    /     \\     ",
+    "       ,------,        ",
+    "      (  .  .  )       ",
+    "      (   _   )        ",
+    "       \\  --  /        ",
+    "      /|[ ~~~ ]|\\      ",
+    "     / |       | \\     ",
+    "    /  |       |  \\    ",
+    "       |       |       ",
   ],
 };
 

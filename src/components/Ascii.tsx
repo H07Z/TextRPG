@@ -24,7 +24,7 @@ export function CharacterPortrait({
       <pre
         aria-label={describeAppearance(appearance)}
         className="mono inline-block text-left leading-[1.05]"
-        style={{ fontSize: `${0.78 * scale}rem` }}
+        style={{ fontSize: `${0.58 * scale}rem` }}
       >
         {lines.map((l, i) => (
           <div key={i} style={{ color: tintColor(l.tint) }}>{l.text}</div>
@@ -40,19 +40,37 @@ export function CharacterPortrait({
 }
 
 export function MonsterPortrait({
-  family, rank, className = "", scale = 1,
-}: { family: string; rank: MonsterClass; className?: string; scale?: number }) {
+  family, rank, className = "", scale = 1, kills,
+}: {
+  family: string; rank: MonsterClass; className?: string; scale?: number;
+  /** Number of times this boss has been killed — shown when > 0. */
+  kills?: number;
+}) {
   const art = monsterArt(family, rank);
   const color =
-    rank === "boss" || rank === "world" ? "#fb7185" : rank === "normal" ? "var(--ink-dim)" : "#c084fc";
+    rank === "world" ? "#fb7185"
+    : rank === "boss" ? "#fda4af"
+    : rank === "elite" || rank === "champion" ? "#c084fc"
+    : rank === "rare" ? "#93c5fd"
+    : "var(--ink-dim)";
   return (
-    <pre
-      className={`mono inline-block text-left leading-[1.05] ${className}`}
-      style={{ fontSize: `${0.72 * scale}rem`, color }}
-      aria-label={`${family} ${rank}`}
-    >
-      {art.join("\n")}
-    </pre>
+    <div className={className}>
+      <pre
+        className="mono inline-block text-left leading-[1.05]"
+        style={{ fontSize: `${0.52 * scale}rem`, color }}
+        aria-label={`${family} ${rank}`}
+      >
+        {art.join("\n")}
+      </pre>
+      {kills !== undefined && kills > 0 && (
+        <div
+          className="mono mt-0.5 text-center text-[0.54rem] uppercase tracking-[0.18em]"
+          style={{ color: rank === "boss" || rank === "world" ? "#fda4af" : "var(--ink-faint)" }}
+        >
+          {rank === "world" ? "Growing Stronger" : rank === "boss" ? `Defeated ×${kills} · Growing` : `×${kills}`}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -60,7 +78,7 @@ export function NpcPortrait({ role, className = "", scale = 1 }: { role: NpcRole
   return (
     <pre
       className={`mono inline-block text-left leading-[1.05] ${className}`}
-      style={{ fontSize: `${0.72 * scale}rem`, color: "var(--gold-soft)" }}
+      style={{ fontSize: `${0.52 * scale}rem`, color: "var(--gold-soft)" }}
       aria-label={`${role} portrait`}
     >
       {npcArt(role).join("\n")}
