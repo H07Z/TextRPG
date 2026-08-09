@@ -14,6 +14,7 @@ import { buyItem, craft, enhance, enhancePreview, healAtNpc, reforge, repairAll,
 import { store } from "@/game/store";
 import type { GameState, NpcDef } from "@/game/types";
 import { Chip, Empty, EquipTooltip, Hint, ItemTooltip, Panel, RarityText } from "../ui";
+import { NpcPortrait } from "../Ascii";
 
 export default function NpcPanel({ state }: { state: GameState }) {
   const region = REGION_MAP[state.world.currentRegion];
@@ -84,10 +85,13 @@ export default function NpcPanel({ state }: { state: GameState }) {
               }}
             />
           </div>
-          <div className="mt-2 space-y-1.5">
+          <div className="mt-3 flex flex-wrap items-start gap-4">
+            <NpcPortrait role={npc.role} scale={1} />
+          <div className="min-w-[220px] flex-1 space-y-1.5">
             {npc.dialogue.map((line, i) => (
               <p key={i} className="text-[0.86rem] italic leading-relaxed text-[var(--ink-dim)]">&ldquo;{line}&rdquo;</p>
             ))}
+          </div>
           </div>
           <p className="mt-2 text-[0.7rem] text-[var(--ink-faint)]">
             Talking earns +2 amity (once per minute); completing their quests earns +8. Higher amity unlocks discounts

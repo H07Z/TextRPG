@@ -2,9 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 import { createGame, notificationQueue, SAVE_VERSION, clampVitals, evaluateAchievements } from "./state";
+import { CLASS_DEFAULT_APPEARANCE } from "@/data/appearance";
 import { combatPower, computeStats } from "./formulas";
 import { computeIdle, type IdleReport } from "./engine";
-import type { ClassId, GameState, NotificationItem } from "./types";
+import type { Appearance, Attributes, ClassId, GameState, NotificationItem } from "./types";
 
 const LS_KEY = "texting-now:save:v3";
 const LS_SETTINGS = "texting-now:settings";
@@ -73,7 +74,9 @@ class GameStore {
     if (raw) {
       try {
         const parsed = JSON.parse(raw) as GameState;
-        if (parsed?.character?.name && parsed.version === SAVE_VERSION) {
+        // Saves from any earlier version are migrated forward rather than
+        // discarded — nobody loses a character to a schema change.
+        if (parsed?.character?.name && parsed.version <= SAVE_VERSION) {
           this.state = parsed;
           if (!this.state.combat?.active) this.state.combat = null;
           if (this.state.lastCombat === undefined) this.state.lastCombat = null;
@@ -82,6 +85,10 @@ class GameStore {
           if (this.state.pendingUniqueQuest === undefined) this.state.pendingUniqueQuest = null;
           if (this.state.settings.autoHunt === undefined) this.state.settings.autoHunt = false;
           if (this.state.stats.autoHuntKillCount === undefined) this.state.stats.autoHuntKillCount = 0;
+          if (!this.state.character.appearance) {
+            this.state.character.appearance = CLASS_DEFAULT_APPEARANCE[this.state.character.classId];
+          }
+          this.state.version = SAVE_VERSION;
           clampVitals(this.state);
           this.idle = computeIdle(this.state);
           this.state.lastSeen = Date.now();
@@ -93,8 +100,8 @@ class GameStore {
     this.emit();
   }
 
-  newGame(name: string, classId: ClassId) {
-    this.state = createGame(name.trim() || "Nameless", classId);
+  newGame(name: string, classId: ClassId, appearance?: Appearance, allocation?: Partial<Attributes>) {
+    this.state = createGame(name.trim() || "Nameless", classId, appearance, allocation);
     this.idle = null;
     this.drainNotifications();
     this.saveNow();

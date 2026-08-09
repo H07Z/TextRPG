@@ -7,6 +7,7 @@ import { endCombat, hasContinuation } from "@/game/combat";
 import { combatPower, computeStats, expPercent, expToLevel, fmt } from "@/game/formulas";
 import { CLASS_MAP } from "@/data/classes";
 import { REGION_MAP } from "@/data/regions";
+import { MONSTER_MAP } from "@/data/monsters";
 import { QUEST_MAP } from "@/data/quests";
 import { TITLE_MAP } from "@/data/achievements";
 import type { GameState, LogEntry } from "@/game/types";
@@ -20,7 +21,8 @@ import CombatPanel from "@/components/panels/CombatPanel";
 import NpcPanel from "@/components/panels/NpcPanel";
 import AchievementsPanel from "@/components/panels/AchievementsPanel";
 import SettingsPanel from "@/components/panels/SettingsPanel";
-import { Bar, Chip, Empty, Panel, Toast } from "@/components/ui";
+import { Bar, Chip, Empty, Panel, ThemeCard, Toast } from "@/components/ui";
+import { CharacterPortrait, MonsterPortrait } from "@/components/Ascii";
 
 type Tab = "home" | "character" | "inventory" | "skills" | "quests" | "world" | "combat" | "npc" | "achievements" | "settings";
 
@@ -203,18 +205,23 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
         </nav>
 
         <main className="min-w-0 flex-1 pb-28 lg:pb-4">
-          {tab === "home" && <HomePanel state={state} setTab={setTab} onEnterCombat={goCombat} />}
-          {tab === "character" && <CharacterPanel state={state} />}
-          {tab === "inventory" && <InventoryPanel state={state} />}
-          {tab === "skills" && <SkillsPanel state={state} />}
-          {tab === "quests" && <QuestPanel state={state} />}
-          {tab === "world" && <WorldPanel state={state} onEnterCombat={goCombat} />}
-          {tab === "combat" && <CombatPanel state={state} />}
-          {tab === "npc" && <NpcPanel state={state} />}
-          {tab === "achievements" && <AchievementsPanel state={state} />}
-          {tab === "settings" && <SettingsPanel state={state} />}
-
-          <ActivityLog state={state} />
+          {state.settings.autoHunt ? (
+            <AutoHuntView state={state} />
+          ) : (
+            <>
+              {tab === "home" && <HomePanel state={state} setTab={setTab} onEnterCombat={goCombat} />}
+              {tab === "character" && <CharacterPanel state={state} />}
+              {tab === "inventory" && <InventoryPanel state={state} />}
+              {tab === "skills" && <SkillsPanel state={state} />}
+              {tab === "quests" && <QuestPanel state={state} />}
+              {tab === "world" && <WorldPanel state={state} onEnterCombat={goCombat} />}
+              {tab === "combat" && <CombatPanel state={state} />}
+              {tab === "npc" && <NpcPanel state={state} />}
+              {tab === "achievements" && <AchievementsPanel state={state} />}
+              {tab === "settings" && <SettingsPanel state={state} />}
+              <ActivityLog state={state} />
+            </>
+          )}
         </main>
       </div>
 
@@ -235,6 +242,83 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
           ))}
         </div>
       </nav>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ auto-hunt view
+ * While auto-hunt runs the interface collapses to just the two things worth
+ * watching: your character and the activity log. Everything else is noise
+ * when you aren't the one pressing the buttons.
+ */
+function AutoHuntView({ state }: { state: GameState }) {
+  const region = REGION_MAP[state.world.currentRegion];
+  const stats = computeStats(state).total;
+  const c = state.combat ?? state.lastCombat;
+  const monster = c ? MONSTER_MAP[c.monsterId] : null;
+
+  return (
+    <div className="space-y-4">
+      <ThemeCard theme="gold" pop>
+        <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr]">
+          {/* player */}
+          <div className="text-center">
+            <CharacterPortrait appearance={state.character.appearance} scale={1.1} />
+            <div className="font-display mt-1 text-[1rem] text-[var(--gold-soft)]">{state.character.name}</div>
+            <div className="mt-2 space-y-1 px-2">
+              <Bar value={state.character.hp} max={stats.hp} kind="hp" height={7} />
+              <div className="mono text-[0.62rem] text-[var(--ink-faint)]">
+                HP {fmt(state.character.hp)} / {fmt(stats.hp)}
+              </div>
+              <Bar value={state.character.mp} max={stats.mp} kind="mp" height={7} />
+            </div>
+          </div>
+
+          <div className="hidden items-center justify-center md:flex">
+            <div className="mono text-center text-[0.7rem] leading-relaxed text-[var(--ink-faint)]">
+              <div className="text-[var(--gold-soft)]">⚡</div>
+              <div>AUTO</div>
+              <div>HUNT</div>
+            </div>
+          </div>
+
+          {/* current quarry */}
+          <div className="text-center">
+            {monster ? (
+              <>
+                <MonsterPortrait family={monster.family} rank={monster.rank} scale={1.05} />
+                <div className="font-display mt-1 text-[0.95rem] text-[var(--ink)]">{monster.name}</div>
+                {c && (
+                  <div className="mt-2 space-y-1 px-2">
+                    <Bar value={c.enemyHp} max={c.enemyMaxHp} kind="enemy" height={7} />
+                    <div className="mono text-[0.62rem] text-[var(--ink-faint)]">
+                      {fmt(c.enemyHp)} / {fmt(c.enemyMaxHp)}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="mono py-8 text-[0.75rem] text-[var(--ink-faint)]">Searching for quarry…</div>
+            )}
+          </div>
+        </div>
+
+        <div className="gold-rule my-3" />
+        <div className="flex flex-wrap items-center justify-center gap-2 text-[0.72rem]">
+          <Chip tone="gold">Hunting {region.name}</Chip>
+          <Chip>{fmt(state.stats.autoHuntKillCount)} auto kills</Chip>
+          <Chip>Lv {state.character.level}</Chip>
+          {state.character.level >= AUTO_DESCEND_LEVEL && <Chip tone="good">Auto-descend ready</Chip>}
+          <button
+            className="btn btn-danger btn-sm"
+            onClick={() => store.act((s) => { s.settings.autoHunt = false; })}
+          >
+            ⏹ STOP AUTO HUNT
+          </button>
+        </div>
+      </ThemeCard>
+
+      <ActivityLog state={state} />
     </div>
   );
 }

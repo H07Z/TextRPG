@@ -7,12 +7,16 @@ import { REGION_MAP } from "@/data/regions";
 import { MONSTER_MAP } from "@/data/monsters";
 import { NPC_MAP } from "@/data/npcs";
 import { combatPower, computeStats, expToLevel, MAX_LEVEL } from "./formulas";
+import { CLASS_DEFAULT_APPEARANCE } from "@/data/appearance";
 import type {
-  ClassId, GameState, InventoryStack, LogEntry, MonsterDef, NotificationItem, OwnedEquipment, QuestDef, SlotId,
+  Appearance, Attributes, ClassId, GameState, InventoryStack, LogEntry, MonsterDef, NotificationItem,
+  OwnedEquipment, QuestDef, SlotId,
 } from "./types";
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const INVENTORY_CAP = 140;
+/** Points the player distributes during character creation. */
+export const STARTING_ATTRIBUTE_POINTS = 5;
 
 /* ------------------------------------------------------------------ notifications */
 let notifSeq = 1;
@@ -35,8 +39,22 @@ export function newUid(): string {
   return `e${Date.now().toString(36)}${uidSeq.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
 }
 
-export function createGame(name: string, classId: ClassId): GameState {
+export function createGame(
+  name: string,
+  classId: ClassId,
+  appearance?: Appearance,
+  startingAllocation?: Partial<Attributes>,
+): GameState {
   const cls = CLASS_MAP[classId];
+  const alloc: Attributes = { str: 0, dex: 0, int: 0, vit: 0, wis: 0, luk: 0 };
+  let spent = 0;
+  if (startingAllocation) {
+    for (const [k, v] of Object.entries(startingAllocation) as [keyof Attributes, number][]) {
+      const amount = Math.max(0, Math.floor(v || 0));
+      alloc[k] += amount;
+      spent += amount;
+    }
+  }
   const state: GameState = {
     version: SAVE_VERSION,
     slotKey: `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}-${classId}`,
@@ -47,10 +65,11 @@ export function createGame(name: string, classId: ClassId): GameState {
       exp: 0,
       hp: 1,
       mp: 1,
-      attributePoints: 0,
+      attributePoints: Math.max(0, STARTING_ATTRIBUTE_POINTS - spent),
       skillPoints: 1,
-      allocated: { str: 0, dex: 0, int: 0, vit: 0, wis: 0, luk: 0 },
+      allocated: alloc,
       titleId: "title_novice",
+      appearance: appearance ?? CLASS_DEFAULT_APPEARANCE[classId],
       createdAt: Date.now(),
     },
     currencies: { gold: 250, shards: 3, tokens: 0, embers: 0 },

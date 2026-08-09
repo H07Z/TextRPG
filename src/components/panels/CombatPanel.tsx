@@ -11,6 +11,7 @@ import { startRift } from "@/game/engine";
 import { store } from "@/game/store";
 import type { GameState } from "@/game/types";
 import { Bar, Chip, Empty, Panel, RarityText } from "../ui";
+import { MonsterPortrait } from "../Ascii";
 
 export default function CombatPanel({ state }: { state: GameState }) {
   const live = state.combat;
@@ -49,8 +50,10 @@ export default function CombatPanel({ state }: { state: GameState }) {
 
   return (
     <div className="space-y-4">
-      <Panel gold={isBoss} className={isBoss && active ? "pulse-gold" : ""}>
+      <Panel gold={isBoss} theme={isBoss ? "rose" : undefined} className={isBoss && active ? "pulse-gold" : ""}>
         <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            {monster && <MonsterPortrait family={monster.family} rank={view.rank} scale={0.95} />}
           <div>
             <div className="flex items-center gap-2">
               <h2 className="font-display text-xl text-[var(--ink)]">{view.monsterName}</h2>
@@ -63,6 +66,7 @@ export default function CombatPanel({ state }: { state: GameState }) {
               {view.dungeon && ` · ${DUNGEON_MAP[view.dungeon.id]?.name} ${DIFFICULTY_MOD[view.dungeon.difficulty].label} — encounter ${view.dungeon.index + 1}/${view.dungeon.total}`}
               {view.rift && ` · Everdark Rift fold ${view.rift.wave}`}
             </p>
+          </div>
           </div>
           <div className="text-right">
             <div className="mono text-lg text-[var(--ink)]">{fmt(view.enemyHp)} <span className="text-[var(--ink-faint)]">/ {fmt(view.enemyMaxHp)}</span></div>

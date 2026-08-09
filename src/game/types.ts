@@ -490,6 +490,18 @@ export interface Settings {
   autoHunt: boolean;
 }
 
+export interface Appearance {
+  gender: "male" | "female";
+  body: "slim" | "average" | "muscular";
+  face: "young" | "mature" | "scarred" | "noble" | "fierce" | "calm";
+  hair: "short" | "long" | "ponytail" | "braided" | "spiky" | "bald";
+  hairColor: "black" | "brown" | "white" | "silver" | "red" | "blue";
+  skin: "light" | "tan" | "dark";
+  eyes: "normal" | "sharp" | "glowing" | "heterochromatic";
+  accessory: "none" | "eyepatch" | "mask" | "earrings" | "necklace" | "hood";
+  outfit: "traveler" | "knight" | "mage" | "assassin" | "noble" | "adventurer";
+}
+
 export interface CharacterState {
   name: string;
   classId: ClassId;
@@ -501,6 +513,7 @@ export interface CharacterState {
   skillPoints: number;
   allocated: Attributes;
   titleId: string | null;
+  appearance: Appearance;
   createdAt: number;
 }
 
