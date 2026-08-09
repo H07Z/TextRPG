@@ -155,6 +155,40 @@ on a Node host and keep Cloudflare in front for DNS:
 
 ---
 
+## ASCII art pipeline
+
+Portraits are **not hand-typed**. They are produced the way real ASCII portraits
+are made — by mapping pixel brightness to character density (the `jp2a`
+technique):
+
+```
+art-src/*.png            source artwork, laid out as sprite sheets
+  └─ tools/img2ascii.mjs   sharp → greyscale → normalise → density ramp
+       └─ tools/bake-ascii.mjs   slices each sheet cell, writes TS
+            └─ src/data/generated/ascii-art.ts   36 baked sprites
+```
+
+Regenerate after changing any source image:
+
+```bash
+node tools/bake-ascii.mjs
+```
+
+Tune a single cell while iterating:
+
+```bash
+node tools/img2ascii.mjs art-src/monsters-a.png \
+  --grid 2x2 --cell 0,0 --cols 62 --gamma 1.2 --floor 0.15 --edges 0
+```
+
+`--edges` adds a Sobel contour pass (0 = pure tonal, which reads cleanest).
+The PNGs live outside `public/` so the 10 MB of source art is never shipped to
+Cloudflare — only the baked text.
+
+Character portraits stay **composable**: the head sprite is chosen by hair /
+hood / mask, the body sprite by outfit, build and gender rescale the body
+horizontally, and hair / skin / eye colours are applied as per-row tints.
+
 ## Project layout
 
 ```
