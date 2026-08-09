@@ -52,7 +52,6 @@ export const EYE_HEX: Record<Appearance["eyes"], string> = {
   normal: "#cfd6e6", sharp: "#9fd2ff", glowing: "#ffd479", heterochromatic: "#c084fc",
 };
 
-/** Each class starts with a themed default look. */
 export const CLASS_DEFAULT_APPEARANCE: Record<ClassId, Appearance> = {
   ironsworn:   { gender: "male",   body: "muscular", face: "scarred", hair: "short",    hairColor: "brown",  skin: "tan",   eyes: "normal",  accessory: "none",     outfit: "knight" },
   bulwark:     { gender: "male",   body: "muscular", face: "mature",  hair: "bald",     hairColor: "black",  skin: "light", eyes: "normal",  accessory: "none",     outfit: "knight" },
@@ -83,69 +82,185 @@ export function randomAppearance(): Appearance {
 }
 
 /* ------------------------------------------------------------------ ASCII art
- * Portraits are assembled from layered rows so every combination of options
- * produces a visibly different figure. Each row is a plain string; the caller
- * colours hair/skin/eyes via the returned line metadata.
+ * We deliberately use U+2571 (╱) and U+2572 (╲) for slashes so no backslash
+ * escaping is needed and the art stays readable in source. The canvas is
+ * 22 characters wide with ~18 rows, giving far more detail than the old 14×13.
+ * Tint tells the renderer which colour to apply (hair / skin / eyes / outfit).
  */
 
-const HAIR_TOP: Record<Appearance["hair"], string[]> = {
-  short:    ["  ,;;;;;;,  ", " ;;;;;;;;;; "],
-  long:     [" ,;;;;;;;;, ", ";;;;;;;;;;;;"],
-  ponytail: ["  ,;;;;;;,  ", " ;;;;;;;;;;\\"],
-  braided:  [" ,;;;;;;;;, ", "%;;;;;;;;;;%"],
-  spiky:    [" \\|/\\|/\\|/  ", " ;;;;;;;;;; "],
-  bald:     ["            ", "  ________  "],
-};
+export const PORTRAIT_WIDTH = 22;
 
-const FACE_ROWS: Record<Appearance["face"], (eyes: string) => string[]> = {
-  young:   (e) => [`|  ${e}   |`, "|    -     |", "|   \\_/    |"],
-  mature:  (e) => [`|  ${e}   |`, "|    ^     |", "|   ---    |"],
-  scarred: (e) => [`| /${e}   |`, "|  / ^     |", "|   ---    |"],
-  noble:   (e) => [`|  ${e}   |`, "|    !     |", "|   \\_/    |"],
-  fierce:  (e) => [`| \\${e}/  |`, "|    ^     |", "|   /\\/\\   |"],
-  calm:    (e) => [`|  ${e}   |`, "|    .     |", "|   \\__/   |"],
-};
-
-const EYE_GLYPH: Record<Appearance["eyes"], string> = {
-  normal: "o   o", sharp: ">   <", glowing: "*   *", heterochromatic: "o   *",
-};
-
-const BODY_ROWS: Record<Appearance["body"], string[]> = {
-  slim:     ["   /|  |\\   ", "    |  |    ", "   /    \\   "],
-  average:  ["  /|    |\\  ", "  ||    ||  ", "  /      \\  "],
-  muscular: [" /##|  |##\\ ", " |##|  |##| ", " /##    ##\\ "],
-};
-
-/** Outfit torso decoration, drawn over the body. */
-const OUTFIT_TORSO: Record<Appearance["outfit"], string[]> = {
-  traveler:   ["  [~~~~~~]  ", "  |  \\/  |  "],
-  knight:     ["  [##||##]  ", "  |==||==|  "],
-  mage:       ["  {~*~~*~}  ", "  |  **  |  "],
-  assassin:   ["  [//||\\\\]  ", "  | >  < |  "],
-  noble:      ["  {@=||=@}  ", "  | \\__/ |  "],
-  adventurer: ["  [=/||\\=]  ", "  | (  ) |  "],
-};
-
-const ACCESSORY_LINE: Record<Appearance["accessory"], string> = {
-  none: "", eyepatch: "     x—      ", mask: "    [====]   ",
-  earrings: "   o      o  ", necklace: "    (---)    ", hood: "   /______\\  ",
-};
+export function centerTo(text: string, width: number): string {
+  const t = text.trimEnd();
+  if (t.length >= width) return t.slice(0, width);
+  const left = Math.floor((width - t.length) / 2);
+  return " ".repeat(left) + t + " ".repeat(width - t.length - left);
+}
 
 export interface AsciiLine {
   text: string;
   tint?: "hair" | "skin" | "eyes" | "outfit" | "dim";
 }
 
-/** Portrait canvas width — every row is centred to this so figures never look ragged. */
-export const PORTRAIT_WIDTH = 14;
+const HAIR_TOP: Record<Appearance["hair"], string[]> = {
+  short: [
+    "      ,;;;;;,      ",
+    "    ,;;;;;;;;;,    ",
+    "   ;;;;;;;;;;;;;   ",
+  ],
+  long: [
+    "    ,;;;;;;;;;,    ",
+    "   ;;;;;;;;;;;;;,  ",
+    "  ;;;;;;   ;;;;;;  ",
+  ],
+  ponytail: [
+    "      ,;;;;;,      ",
+    "    ,;;;;;;;;;╲    ",
+    "   ;;;;;;;;;;  │   ",
+  ],
+  braided: [
+    "    .%;;;;;;;;%,   ",
+    "   %%;;;;;;;;;;%%  ",
+    "     ║  ;;;;  ║    ",
+  ],
+  spiky: [
+    "     ╱╲╱╲╱╲╱╲╱╲     ",
+    "    ,;;;;;;;;;,    ",
+    "   ;;;;╱╲╱╲;;;;;   ",
+  ],
+  bald: [
+    "                   ",
+    "      ______       ",
+    "    ╱________╲     ",
+  ],
+};
 
-export function centerTo(text: string, width: number): string {
-  if (text.length >= width) return text.slice(0, width);
-  const left = Math.floor((width - text.length) / 2);
-  return " ".repeat(left) + text + " ".repeat(width - text.length - left);
-}
+const EYE_GLYPH: Record<Appearance["eyes"], string> = {
+  normal: "o   o",
+  sharp: ">   <",
+  glowing: "*   *",
+  heterochromatic: "o   *",
+};
 
-/** Build a layered ASCII portrait for an appearance. */
+type FaceBuilder = (eyes: string) => string[];
+
+const FACE_ROWS: Record<Appearance["face"], FaceBuilder> = {
+  young: (e) => [
+    "   .--------------.   ",
+    `  ╱   ${e}   ╲  `,
+    " │      -       │   ",
+    " │     ╲_╱      │   ",
+    "  '--------------'    ",
+  ],
+  mature: (e) => [
+    "   .--------------.   ",
+    `  ╱   ${e}   ╲  `,
+    " │      ^       │   ",
+    " │     ___      │   ",
+    "  '--------------'    ",
+  ],
+  scarred: (e) => [
+    "   .--------------.   ",
+    `  ╱  ╱${e}   ╲  `,
+    " │  ╱   ^       │   ",
+    " │     ╲_╱      │   ",
+    "  '------╱-------'    ",
+  ],
+  noble: (e) => [
+    "   .==============.   ",
+    `  ╱   ${e}   ╲  `,
+    " │      !       │   ",
+    " │     ╲_╱      │   ",
+    "  '==============    ",
+  ],
+  fierce: (e) => [
+    "   .--------------.   ",
+    `  ╱  ╲${e}╱  ╲  `,
+    " │      ^       │   ",
+    " │     ╱╲╱╲     │   ",
+    "  '--------------'    ",
+  ],
+  calm: (e) => [
+    "   .--------------.   ",
+    `  ╱   ${e}   ╲  `,
+    " │      .       │   ",
+    " │     ╲__╱     │   ",
+    "  '--------------'    ",
+  ],
+};
+
+const BODY_ROWS: Record<Appearance["body"], string[]> = {
+  slim: [
+    "    ╱|      |╲     ",
+    "   ╱ |      | ╲    ",
+    "     │  ||  │      ",
+    "     │  ||  │      ",
+    "     │  __  │      ",
+    "    ╱  ╱  ╲  ╲     ",
+    "   ╱__╱    ╲__╲    ",
+  ],
+  average: [
+    "   ╱|        |╲    ",
+    "  ╱ |        | ╲   ",
+    "    │  ||||  │     ",
+    "    │  ||||  │     ",
+    "    │   __   │     ",
+    "   ╱   ╱__╲   ╲    ",
+    "  ╱___╱    ╲___╲   ",
+  ],
+  muscular: [
+    "  ╱#|        |#╲   ",
+    " ╱# |  _||_  | #╲  ",
+    "   │  |####|  │    ",
+    "   │  |####|  │    ",
+    "   │   ╲╱╲╱   │    ",
+    "  ╱#  ╱_||_╲  #╲   ",
+    " ╱##_╱      ╲_##╲  ",
+  ],
+};
+
+const OUTFIT_TORSO: Record<Appearance["outfit"], string[]> = {
+  traveler: [
+    "   [~~~~~~~~~~]     ",
+    "   │   ╲╱   │      ",
+    "   │   ╱╲   │      ",
+  ],
+  knight: [
+    "   [##||||##]      ",
+    "   │==||||==│      ",
+    "   │  ╲||╱  │      ",
+  ],
+  mage: [
+    "   {~~*~~*~~}      ",
+    "   │  ****  │      ",
+    "   │  *++*  │      ",
+  ],
+  assassin: [
+    "   [╱╱||||╲╲]      ",
+    "   │ >    < │      ",
+    "   │╱╱_||_╲╲│      ",
+  ],
+  noble: [
+    "   {@=||||=@}      ",
+    "   │  ╲__╱  │      ",
+    "   │==╱╲==│      ",
+  ],
+  adventurer: [
+    "   [=/||||╲=]      ",
+    "   │  (  )  │      ",
+    "   │ =/||╲= │      ",
+  ],
+};
+
+const ACCESSORY_LINE: Record<Appearance["accessory"], string> = {
+  none: "",
+  eyepatch: "     x—      ",
+  mask: "    [====]   ",
+  earrings: "   o      o  ",
+  necklace: "    (---)    ",
+  hood: "   ╱______╲  ",
+};
+
 export function renderPortrait(a: Appearance): AsciiLine[] {
   const lines: AsciiLine[] = [];
   const hair = HAIR_TOP[a.hair] ?? HAIR_TOP.short;
@@ -154,14 +269,14 @@ export function renderPortrait(a: Appearance): AsciiLine[] {
   if (a.accessory === "hood") lines.push({ text: ACCESSORY_LINE.hood, tint: "outfit" });
 
   const eyeGlyph = a.accessory === "eyepatch" ? "x   o" : EYE_GLYPH[a.eyes];
-  const face = (FACE_ROWS[a.face] ?? FACE_ROWS.young)(eyeGlyph);
-  lines.push({ text: " .----------. ", tint: "skin" });
-  face.forEach((row, i) => lines.push({ text: ` ${row} `, tint: i === 0 ? "eyes" : "skin" }));
+  const faceBuilder = FACE_ROWS[a.face] ?? FACE_ROWS.young;
+  const face = faceBuilder(eyeGlyph);
+  face.forEach((row, i) => lines.push({ text: row, tint: i === 1 ? "eyes" : "skin" }));
 
   if (a.accessory === "mask") lines.push({ text: ACCESSORY_LINE.mask, tint: "outfit" });
-  lines.push({ text: " '----------' ", tint: "skin" });
   if (a.accessory === "earrings") lines.push({ text: ACCESSORY_LINE.earrings, tint: "outfit" });
   if (a.accessory === "necklace") lines.push({ text: ACCESSORY_LINE.necklace, tint: "outfit" });
+  if (a.accessory === "eyepatch") lines.push({ text: ACCESSORY_LINE.eyepatch, tint: "outfit" });
 
   const torso = OUTFIT_TORSO[a.outfit] ?? OUTFIT_TORSO.traveler;
   for (const row of torso) lines.push({ text: row, tint: "outfit" });
@@ -169,12 +284,11 @@ export function renderPortrait(a: Appearance): AsciiLine[] {
   const body = BODY_ROWS[a.body] ?? BODY_ROWS.average;
   for (const row of body) lines.push({ text: row, tint: "skin" });
 
-  lines.push({ text: "  _/    \\_  ", tint: "dim" });
-  // Normalise every row to the same width so the figure reads as one column.
-  return lines.map((l) => ({ ...l, text: centerTo(l.text.trim(), PORTRAIT_WIDTH) }));
+  lines.push({ text: "  _╱    ╲_   ", tint: "dim" });
+
+  return lines.map((l) => ({ ...l, text: centerTo(l.text, PORTRAIT_WIDTH) }));
 }
 
-/** One-line descriptor, e.g. "Human • Female • Mage". */
 export function describeAppearance(a: Appearance): string {
   const g = a.gender === "male" ? "Male" : "Female";
   const outfit = APPEARANCE_OPTIONS.outfit.find((o) => o.id === a.outfit)?.label ?? a.outfit;

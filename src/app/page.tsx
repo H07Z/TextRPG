@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { store, useGame } from "@/game/store";
-import { autoDescendRift, autoHuntRound, autoHuntExplore, claimIdle, explore, AUTO_HUNT_LEVEL, AUTO_DESCEND_LEVEL } from "@/game/engine";
+import { autoDescendRift, autoHuntStep, claimIdle, explore, AUTO_HUNT_LEVEL, AUTO_DESCEND_LEVEL } from "@/game/engine";
 import { endCombat, hasContinuation } from "@/game/combat";
 import { combatPower, computeStats, expPercent, expToLevel, fmt } from "@/game/formulas";
 import { CLASS_MAP } from "@/data/classes";
@@ -100,45 +100,33 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
   const combatActive = state.combat?.active ?? false;
   const combatResult = state.combat?.result;
   useEffect(() => {
-    // When auto-hunt is running the timer effect handles cleanup and next-encounter
-    // logic — this effect only applies to manually-triggered combat.
-    if (store.state?.settings.autoHunt) return;
     const c = store.state?.combat;
     if (!c || c.active) return;
-    if (hasContinuation(c)) return;
-    store.act((s) => endCombat(s));
-    if (tab === "combat") setTab("world");
+    if (hasContinuation(c)) {
+      if (c.rift && store.state?.settings.autoHunt && store.state.character.level >= AUTO_DESCEND_LEVEL) {
+        store.act((s) => autoDescendRift(s));
+        return;
+      }
+      return; // otherwise the player still presses NEXT / DESCEND
+    }
+    // Auto-hunted fights show the victory/defeat for a moment before returning,
+    // so the portrait doesn't flash from full HP to gone.
+    const delay = c.autoHunted ? 1600 : 0;
+    const t = setTimeout(() => {
+      store.act((s) => endCombat(s));
+      if (tab === "combat") setTab("world");
+    }, delay);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combatActive, combatResult]);
 
-  // Auto-hunt: while enabled (level 20+) run one round every 900ms.
-  // The fight animates because each tick advances one player action +
-  // one enemy turn — no instant-resolution batch loop.
+  // Auto-hunt: while enabled (level 20+) run a step every ~2s.
   useEffect(() => {
     if (!state.settings.autoHunt) return;
     if (state.character.level < AUTO_HUNT_LEVEL) return;
     const timer = setInterval(() => {
-      store.act((s) => {
-        // State machine for auto-hunt — each tick is one discrete step.
-        if (s.combat?.active && s.combat.autoHunted) {
-          // Active fight: advance one round (player action + enemy response).
-          autoHuntRound(s);
-          if (!s.combat?.active && s.combat?.result === "defeat") {
-            s.settings.autoHunt = false;
-            endCombat(s);
-          }
-          return;
-        }
-        if (s.combat && !s.combat.active) {
-          // Fight just ended: clean up, auto-descend rifts, or start next explore.
-          if (s.combat.rift && autoDescendRift(s)) return;
-          endCombat(s);
-          return;
-        }
-        // Idle: start next explore step.
-        autoHuntExplore(s);
-      });
-    }, 900);
+      store.act((s) => autoHuntStep(s));
+    }, 2200);
     return () => clearInterval(timer);
   }, [state.settings.autoHunt, state.character.level]);
 

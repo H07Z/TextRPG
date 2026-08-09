@@ -578,8 +578,6 @@ export interface GameState {
   achievements: Record<string, { unlocked: boolean; claimed: boolean }>;
   titles: string[];
   world: WorldState;
-  /** Multiplier applied to a boss on its next spawn (grows 2% per prior kill). */
-  bossDefeatScale: Record<string, number>;
   combat: CombatState | null;
   /** The most recently finished battle, kept for review on the Combat tab after auto-returning. */
   lastCombat: CombatState | null;

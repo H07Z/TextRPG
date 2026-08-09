@@ -8,7 +8,6 @@ import { rollLootTable, announceLoot, emptyRewards } from "./loot";
 import {
   addItem, clampVitals, evaluateAchievements, gainExp, gainGold, notify, progressQuests, pushLog, recordKill, removeItem,
 } from "./state";
-import { BOSS_SCALE_PER_KILL } from "./state";
 import type {
   CombatLogLine, CombatState, DungeonDifficulty, GameState, MonsterDef, StatBlock, StatusInstance, StatusSeed,
 } from "./types";
@@ -87,11 +86,26 @@ export interface StartOptions {
 export function startCombat(state: GameState, monsterId: string, opts: StartOptions = {}): boolean {
   const base = MONSTER_MAP[monsterId];
   if (!base) return false;
-  // Apply accumulated defeat-based scaling for bosses.
-  const bossScale = (base.rank === "boss" || base.rank === "world")
-    ? 1 + (state.bossDefeatScale[monsterId] ?? 0)
-    : 1;
-  const m = monsterScaled(base, (opts.statMult ?? 1) * bossScale);
+
+  // Old Marrowbark (and all wardens to a lesser extent) remember every defeat.
+  // Each clear makes the next encounter slightly harder and more lucrative — a
+  // gentle, permanent difficulty ramp rather than a one-off stat-mult.
+  const defeats = state.world.bossDefeats[monsterId] ?? 0;
+  let bossScale = 1;
+  let goldBonus = 1;
+  if (defeats > 0 && (base.rank === "boss" || base.rank === "world")) {
+    const isMarrowbark = base.id === "m_eldermere_boss_grovewarden";
+    const hpFactor = isMarrowbark ? 0.045 : 0.028;
+    const goldFactor = isMarrowbark ? 0.065 : 0.04;
+    bossScale = 1 + defeats * hpFactor;
+    goldBonus = 1 + defeats * goldFactor;
+  }
+
+  const combinedMult = (opts.statMult ?? 1) * bossScale;
+  const m = monsterScaled(base, combinedMult);
+  if (goldBonus > 1) {
+    m.gold = Math.round(m.gold * goldBonus);
+  }
   const c: CombatState = {
     active: true,
     monsterId,
@@ -121,6 +135,14 @@ export function startCombat(state: GameState, monsterId: string, opts: StartOpti
   const rankLabel = m.rank === "normal" ? "" : ` [${m.rank.toUpperCase()}]`;
   log(c, `You encounter ${m.name}${rankLabel} — level ${m.level}.`, "system");
   log(c, m.description, "system");
+  if (defeats > 0 && (m.rank === "boss" || m.rank === "world")) {
+    const pct = Math.round((bossScale - 1) * 100);
+    const extraGold = Math.round((goldBonus - 1) * 100);
+    log(c, `${m.name} returns, hardened by ${defeats} prior defeat${defeats > 1 ? "s" : ""} — +${pct}% harder, +${extraGold}% bounty.`, "phase");
+    if (base.id === "m_eldermere_boss_grovewarden") {
+      pushLog(state, `Old Marrowbark has grown — ${defeats} prior felling(s), now +${pct}% stronger.`, "system");
+    }
+  }
   if (m.rank === "boss" || m.rank === "world") {
     notify("BOSS ENCOUNTER", m.name, "boss");
     log(c, `${m.name} regards you without hurry.`, "phase");
@@ -626,10 +648,8 @@ export function resolveVictory(state: GameState) {
   const levelGap = state.character.level - k.monster.level;
   const expPenalty = levelGap > 12 ? Math.max(0.15, 1 - (levelGap - 12) * 0.07) : 1;
 
-  // Boss gold scales with accumulated defeats so farming stays worthwhile.
-  const bossScale = state.bossDefeatScale[c.monsterId] ?? 0;
-  const exp = Math.round(k.monster.exp * diffMult * expPenalty * (1 + bossScale));
-  const gold = Math.round(k.monster.gold * diffMult * (1 + luck + bossScale));
+  const exp = Math.round(k.monster.exp * diffMult * expPenalty);
+  const gold = Math.round(k.monster.gold * diffMult * (1 + luck));
   const rewards = emptyRewards();
   rewards.exp = exp;
   rewards.gold = gold;

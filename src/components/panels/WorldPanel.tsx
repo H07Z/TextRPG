@@ -9,7 +9,6 @@ import { startCombat } from "@/game/combat";
 import { store } from "@/game/store";
 import type { DungeonDifficulty, GameState } from "@/game/types";
 import { Chip, Empty, Panel } from "../ui";
-import { MonsterPortrait } from "../Ascii";
 
 export default function WorldPanel({ state, onEnterCombat }: { state: GameState; onEnterCombat: () => void }) {
   const [message, setMessage] = useState<string>("");
@@ -100,23 +99,14 @@ export default function WorldPanel({ state, onEnterCombat }: { state: GameState;
             const boss = MONSTER_MAP[bid];
             if (!boss) return null;
             const kills = state.world.bossDefeats[bid] ?? 0;
-            const scale = state.bossDefeatScale[bid] ?? 0;
-            const scaledHp = Math.round(boss.hp * (1 + scale));
             const under = state.character.level + 6 < boss.level;
             return (
               <div key={bid} className="slot-card p-3">
-                <MonsterPortrait family={boss.family} rank={boss.rank} kills={kills} className="mb-2" />
                 <div className="font-display text-[0.92rem] text-[var(--gold-soft)]">{boss.name}</div>
                 <div className="mt-0.5 text-[0.68rem] uppercase tracking-wider text-[var(--ink-faint)]">
-                  Level {boss.level} · {boss.rank} · {fmt(scaledHp)} HP
-                  {scale > 0 && <span className="text-[#fda4af]"> (+{Math.round(scale * 100)}% power)</span>}
+                  Level {boss.level} · {boss.rank} · {fmt(boss.hp)} HP
                 </div>
                 <p className="mt-1.5 text-[0.75rem] italic leading-snug text-[var(--ink-dim)]">{boss.description}</p>
-                {kills > 0 && (
-                  <p className="mt-1 text-[0.68rem] text-[#fda4af]">
-                    Each kill makes it slightly harder but worth more gold and EXP.
-                  </p>
-                )}
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span className="text-[0.7rem] text-[var(--ink-faint)]">Defeated ×{kills}</span>
                   <button

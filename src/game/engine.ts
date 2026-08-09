@@ -634,15 +634,23 @@ export function claimIdle(state: GameState, report: IdleReport) {
 export const AUTO_HUNT_LEVEL = 20;
 export const AUTO_DESCEND_LEVEL = 30;
 
-/** Pick one combat action for auto-hunt AI (does NOT call playerAct — the caller does). */
-export function pickAutoHuntAction(state: GameState): "attack" | "defend" | { skill: string } | "item" | "skip" {
+/** One action of the auto-hunt AI — attack / skill / defend / heal — with visible back-and-forth. */
+export function autoHuntCombatTick(state: GameState): "victory" | "defeat" | "continue" | "stall" {
   const c = state.combat;
-  if (!c || !c.autoHunted) return "skip";
+  if (!c?.active) return "stall";
+  if (!c.autoHunted) return "stall";
+
   const stats = computeStats(state).total;
+  const killsBefore = state.stats.monsterKills;
+
+  // Heal when low.
   const potion = state.inventory.find((i) => ITEM_MAP[i.id]?.use?.heal || ITEM_MAP[i.id]?.use?.healPct);
-  // Heal when low
-  if (state.character.hp / stats.hp < 0.35 && potion) return "item";
-  // Skill rotation — prefer highest power skill off cooldown
+  if (state.character.hp / stats.hp < 0.38 && potion) {
+    consumeItem(state, potion.id);
+    return "continue";
+  }
+
+  // Use a random usable skill if available.
   const usable = Object.entries(state.skills)
     .map(([id, lvl]) => ({ def: SKILL_MAP[id], lvl }))
     .filter(
@@ -652,55 +660,86 @@ export function pickAutoHuntAction(state: GameState): "attack" | "defend" | { sk
         state.character.mp >= s.def.mpCost + s.def.mpPerLevel * (s.lvl - 1),
     )
     .sort((a, b) => (b.def.effect?.power ?? 0) - (a.def.effect?.power ?? 0));
-  if (usable.length) return { skill: usable[0].def.id };
-  return "attack";
-}
 
-/**
- * Execute exactly one auto-hunt round — one player action, one monster turn.
- * The UI gets to re-render between each step so the combat log and HP bars
- * animate naturally.
- */
-export function autoHuntRound(state: GameState): void {
-  const c = state.combat;
-  if (!c || !c.active || !c.autoHunted) return;
+  // 22% chance to brace (defend) when HP is middling — gives the fight a
+  // visible rhythm of attack ↔ defend instead of just spamming attack.
+  const shouldDefend = state.character.hp / stats.hp < 0.68 && state.character.hp / stats.hp > 0.32 && Math.random() < 0.22;
 
-  const action = pickAutoHuntAction(state);
-  if (action === "skip") return;
-  if (action === "item") {
-    const potion = state.inventory.find((i) => ITEM_MAP[i.id]?.use?.heal || ITEM_MAP[i.id]?.use?.healPct);
-    if (potion) playerAct(state, { type: "item", id: potion.id });
-    else playerAct(state, { type: "attack" });
-  } else if (action === "defend") {
+  if (shouldDefend) {
     playerAct(state, { type: "defend" });
-  } else if (action === "attack") {
-    playerAct(state, { type: "attack" });
+  } else if (usable.length && Math.random() < 0.72) {
+    // Prefer skills, but not 100% — keeps some basic attacks visible too.
+    playerAct(state, { type: "skill", id: usable[0].def.id });
   } else {
-    playerAct(state, { type: "skill", id: action.skill });
+    playerAct(state, { type: "attack" });
   }
-  // If the combat is now over, endCombat will be called by the page.tsx effect.
+
+  // Combat may have ended inside playerAct (via enemy turn / DoT).
+  const ended = state.combat ? state.combat.result : c.result;
+  if (ended === "victory") {
+    state.stats.autoHuntKillCount += state.stats.monsterKills - killsBefore + 1;
+    return "victory";
+  }
+  if (ended === "defeat") {
+    state.settings.autoHunt = false;
+    notify("Auto Hunt Stopped", "You fell in battle. Auto-hunt is disabled — toggle it back on when ready.", "danger");
+    pushLog(state, "Auto-hunt stopped: you were defeated.", "system");
+    return "defeat";
+  }
+  return "continue";
 }
 
-/** Start a new auto-hunt fight or gather event. */
-export function autoHuntExplore(state: GameState): { action: string } {
-  if (state.combat?.active) return { action: "fighting" };
+/** Resolve an entire combat instantly (used by offline sims, not live auto-hunt). */
+export function resolveCombatAI(state: GameState): "victory" | "defeat" | "stall" {
+  const c = state.combat;
+  if (!c) return "stall";
+  if (!c.autoHunted) return "stall";
+  const killsBefore = state.stats.monsterKills;
+  let guard = 0;
+  while (state.combat?.active && guard++ < 150) {
+    const r = autoHuntCombatTick(state);
+    if (r === "victory" || r === "defeat") break;
+  }
+  const result = (state.combat?.result ?? c.result) as "victory" | "defeat" | "stall";
+  if (result === "victory") {
+    const gained = state.stats.monsterKills - killsBefore;
+    if (gained <= 0) state.stats.autoHuntKillCount += 1;
+  }
+  return result ?? "stall";
+}
+
+/** One auto-hunt step: if in combat do one action, otherwise explore.
+ *  The fight is NOT resolved instantly — the monster stays at full HP on the
+ *  first frame and loses health visibly turn by turn.
+ */
+export function autoHuntStep(state: GameState): { action: string } {
+  if (state.combat?.active) {
+    const r = autoHuntCombatTick(state);
+    if (r === "victory") return { action: "won" };
+    if (r === "defeat") return { action: "died" };
+    return { action: r === "continue" ? "fighting" : "stalled" };
+  }
+
   const region = REGION_MAP[state.world.currentRegion];
-  if (!region) return { action: "no region" };
   const loc = region.locations[Math.floor(Math.random() * region.locations.length)];
   const outcome = explore(state, loc.id);
+
   if (outcome.kind === "combat") {
+    // Mark as auto-hunted but do NOT fight yet — let the portrait render at
+    // full HP first. The next tick will perform the first attack.
     if (state.combat) state.combat.autoHunted = true;
-    return { action: `engaged ${MONSTER_MAP[outcome.monsterId]?.name ?? "a monster"}` };
+    return { action: `encountered ${MONSTER_MAP[outcome.monsterId]?.name ?? "a monster"}` };
   }
   if (outcome.kind === "gather") return { action: "gathered materials" };
   if (outcome.kind === "event") {
     const ev = state.pendingEvent;
     if (ev) {
-      const good = ev.choices.find((c) => c.outcome !== "leave") ?? ev.choices[0];
+      const good = ev.choices.find((ch) => ch.outcome !== "leave") ?? ev.choices[0];
       resolveEvent(state, good.id);
       return { action: `handled "${ev.title}"` };
     }
   }
+  if (outcome.kind === "discovery") return { action: "made a discovery" };
   return { action: "explored" };
 }
 

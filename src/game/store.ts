@@ -85,7 +85,6 @@ class GameStore {
           if (this.state.pendingUniqueQuest === undefined) this.state.pendingUniqueQuest = null;
           if (this.state.settings.autoHunt === undefined) this.state.settings.autoHunt = false;
           if (this.state.stats.autoHuntKillCount === undefined) this.state.stats.autoHuntKillCount = 0;
-          if (this.state.bossDefeatScale === undefined) this.state.bossDefeatScale = {};
           if (!this.state.character.appearance) {
             this.state.character.appearance = CLASS_DEFAULT_APPEARANCE[this.state.character.classId];
           }
