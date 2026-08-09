@@ -126,7 +126,7 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
     if (state.character.level < AUTO_HUNT_LEVEL) return;
     const timer = setInterval(() => {
       store.act((s) => autoHuntStep(s));
-    }, 2200);
+    }, 1500);
     return () => clearInterval(timer);
   }, [state.settings.autoHunt, state.character.level]);
 

@@ -31,18 +31,18 @@ const BODIES = [
 ];
 
 const MONSTERS = [
-  ["monsters-a.png", "2x2", "0,0", "dragon", 58],
-  ["monsters-a.png", "2x2", "0,1", "demon", 58],
-  ["monsters-a.png", "2x2", "1,0", "undead", 58],
-  ["monsters-a.png", "2x2", "1,1", "beast", 58],
-  ["monsters-b.png", "2x2", "0,0", "construct", 58],
-  ["monsters-b.png", "2x2", "0,1", "void", 58],
-  ["monsters-b.png", "2x2", "1,0", "spirit", 58],
-  ["monsters-b.png", "2x2", "1,1", "plant", 58],
-  ["monsters-c.png", "2x2", "0,0", "vermin", 58],
-  ["monsters-c.png", "2x2", "0,1", "humanoid", 58],
-  ["monsters-c.png", "2x2", "1,0", "celestial", 58],
-  ["monsters-c.png", "2x2", "1,1", "serpent", 58],
+  ["monsters-a.png", "2x2", "0,0", "dragon", 40],
+  ["monsters-a.png", "2x2", "0,1", "demon", 40],
+  ["monsters-a.png", "2x2", "1,0", "undead", 40],
+  ["monsters-a.png", "2x2", "1,1", "beast", 40],
+  ["monsters-b.png", "2x2", "0,0", "construct", 40],
+  ["monsters-b.png", "2x2", "0,1", "void", 40],
+  ["monsters-b.png", "2x2", "1,0", "spirit", 40],
+  ["monsters-b.png", "2x2", "1,1", "plant", 40],
+  ["monsters-c.png", "2x2", "0,0", "vermin", 40],
+  ["monsters-c.png", "2x2", "0,1", "humanoid", 40],
+  ["monsters-c.png", "2x2", "1,0", "celestial", 40],
+  ["monsters-c.png", "2x2", "1,1", "serpent", 40],
 ];
 
 const NPCS = [
