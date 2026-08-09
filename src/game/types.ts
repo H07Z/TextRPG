@@ -236,7 +236,8 @@ export type QuestType =
   | "explore"
   | "boss"
   | "collect"
-  | "npc";
+  | "npc"
+  | "unique";
 
 export interface QuestObjective {
   kind: "kill" | "killFamily" | "collect" | "explore" | "boss" | "level" | "enhance" | "craft" | "dungeon" | "talk";
@@ -388,6 +389,8 @@ export interface OwnedEquipment {
   durability: number;
   locked?: boolean;
   rolled?: Partial<StatBlock>;
+  /** Accumulated "momentum": each failed enhancement raises the next attempt's odds. Resets on success. */
+  pity?: number;
 }
 
 export interface InventoryStack {
@@ -444,6 +447,8 @@ export interface CombatState {
   abilityCooldowns: Record<string, number>;
   log: CombatLogLine[];
   context: "explore" | "boss" | "dungeon" | "event" | "rift";
+  /** True when auto-hunt started (and therefore may auto-resolve) this fight. */
+  autoHunted?: boolean;
   dungeon?: { id: string; difficulty: DungeonDifficulty; index: number; total: number; queue: string[] };
   rift?: { wave: number };
   fled?: boolean;
@@ -482,6 +487,7 @@ export interface Settings {
   compactLog: boolean;
   autoSell: boolean;
   showTutorial: boolean;
+  autoHunt: boolean;
 }
 
 export interface CharacterState {
@@ -511,6 +517,15 @@ export interface WorldState {
   lastWeekly: number;
 }
 
+export interface AmityRecord {
+  npcId: string;
+  interactions: number; // total dialogues/visits
+  questsCompleted: number; // unique quests completed for this NPC
+  giftsGiven: number;     // future: consumable-gift tracking
+  lastVisit: number;      // timestamp
+  affinity: number;       // 0..100 derived score
+}
+
 export interface StatsTracker {
   monsterKills: number;
   eliteKills: number;
@@ -533,6 +548,7 @@ export interface StatsTracker {
   killsByFamily: Record<string, number>;
   killsByMonster: Record<string, number>;
   playTime: number;
+  autoHuntKillCount: number; // kills performed by auto-hunt
 }
 
 export interface GameState {
@@ -550,11 +566,19 @@ export interface GameState {
   titles: string[];
   world: WorldState;
   combat: CombatState | null;
+  /** The most recently finished battle, kept for review on the Combat tab after auto-returning. */
+  lastCombat: CombatState | null;
   stats: StatsTracker;
   log: LogEntry[];
   settings: Settings;
   tutorialStep: number;
   lastSeen: number;
+  /** Relationship scores with NPCs (interaction frequency + completed quests). */
+  amity: Record<string, number>; // key = npcId, value = 0..100
+  /** Last time each NPC granted interaction amity (throttles dialogue spam). */
+  amityVisits: Record<string, number>;
+  /** When set, a unique quest has surfaced and is waiting to be accepted. */
+  pendingUniqueQuest: string | null;
   pendingEvent: WorldEventState | null;
   createdAt: number;
 }

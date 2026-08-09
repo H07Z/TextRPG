@@ -5,6 +5,7 @@ import { QUEST_MAP, QUESTS_ALL } from "@/data/quests";
 import { ACHIEVEMENTS } from "@/data/achievements";
 import { REGION_MAP } from "@/data/regions";
 import { MONSTER_MAP } from "@/data/monsters";
+import { NPC_MAP } from "@/data/npcs";
 import { combatPower, computeStats, expToLevel, MAX_LEVEL } from "./formulas";
 import type {
   ClassId, GameState, InventoryStack, LogEntry, MonsterDef, NotificationItem, OwnedEquipment, QuestDef, SlotId,
@@ -74,19 +75,23 @@ export function createGame(name: string, classId: ClassId): GameState {
       lastWeekly: 0,
     },
     combat: null,
+    lastCombat: null,
     stats: {
       monsterKills: 0, eliteKills: 0, bossKills: 0, deaths: 0, goldEarned: 0, goldSpent: 0,
       itemsLooted: 0, questsDone: 0, enhanceSuccess: 0, enhanceAttempts: 0, highestEnhance: 0,
       crafted: 0, legendariesFound: 0, mythicsFound: 0, criticalHits: 0, damageDealt: 0,
-      regionsVisited: 1, eventsSeen: 0, killsByFamily: {}, killsByMonster: {}, playTime: 0,
+      regionsVisited: 1, eventsSeen: 0, killsByFamily: {}, killsByMonster: {}, playTime: 0, autoHuntKillCount: 0,
     },
     log: [],
     settings: {
-      reduceMotion: false, sound: true, combatSpeed: "normal", compactLog: false, autoSell: false, showTutorial: true,
+      reduceMotion: false, sound: true, combatSpeed: "normal", compactLog: false, autoSell: false, showTutorial: true, autoHunt: false,
     },
     tutorialStep: 0,
     lastSeen: Date.now(),
     pendingEvent: null,
+    amity: {},
+    amityVisits: {},
+    pendingUniqueQuest: null,
     createdAt: Date.now(),
   };
 
@@ -210,6 +215,50 @@ export function salvageEquipment(state: GameState, uid: string): { shards: numbe
   return { shards, stones };
 }
 
+/* ------------------------------------------------------------------ amity
+ * Relationship with each NPC. Grows a little on every interaction (visiting,
+ * chatting) and a lot when you complete quests for them. Drives discounts and
+ * small services — the deeper the bond, the cheaper the price.
+ */
+export const AMITY_MAX = 100;
+export const AMITY_INTERACTION = 2;   // per dialogue/visit
+export const AMITY_QUEST = 8;         // per quest handed in to that NPC
+
+export function gainAmity(state: GameState, npcId: string, amount: number): number {
+  const prev = state.amity[npcId] ?? 0;
+  state.amity[npcId] = Math.max(0, Math.min(AMITY_MAX, prev + amount));
+  return state.amity[npcId];
+}
+
+/** Throttled interaction amity — at most once per NPC per 60 seconds. */
+export function interactWithNpc(state: GameState, npcId: string): boolean {
+  const now = Date.now();
+  const last = state.amityVisits[npcId] ?? 0;
+  if (now - last < 60_000) return false;
+  state.amityVisits[npcId] = now;
+  gainAmity(state, npcId, AMITY_INTERACTION);
+  return true;
+}
+
+export function amityOf(state: GameState, npcId: string): number {
+  return state.amity[npcId] ?? 0;
+}
+
+export function amityLevel(score: number): { label: string; tier: number } {
+  if (score >= 90) return { label: "Confidant", tier: 5 };
+  if (score >= 70) return { label: "Friend", tier: 4 };
+  if (score >= 45) return { label: "Acquaintance", tier: 3 };
+  if (score >= 20) return { label: "Familiar", tier: 2 };
+  return { label: "Stranger", tier: 1 };
+}
+
+/** Percentage discount a merchant grants based on amity (up to 20%). */
+export function amityDiscount(state: GameState, npcId: string): number {
+  const score = amityOf(state, npcId);
+  const level = amityLevel(score).tier;
+  return Math.min(0.2, (level - 1) * 0.05);
+}
+
 /* ------------------------------------------------------------------ vitals */
 export function clampVitals(state: GameState) {
   const stats = computeStats(state).total;
@@ -263,6 +312,8 @@ export function gainExp(state: GameState, amount: number): number[] {
 /* ------------------------------------------------------------------ quests */
 export function questAvailable(state: GameState, q: QuestDef): boolean {
   if (state.quests[q.id] && !q.repeat) return false;
+  // Unique quests only surface when the random world trigger fires.
+  if (q.type === "unique" && state.pendingUniqueQuest !== q.id) return false;
   if (q.levelReq > state.character.level) return false;
   if (q.requires?.some((r) => state.quests[r]?.status !== "turnedIn")) return false;
   if (q.repeat) {
@@ -274,15 +325,38 @@ export function questAvailable(state: GameState, q: QuestDef): boolean {
   return true;
 }
 
+/** Maximum quests you may be juggling (active + ready-to-hand-in) at once. */
+export const MAX_ACTIVE_QUESTS = 10;
+
+export function activeQuestCount(state: GameState): number {
+  return Object.values(state.quests).filter((q) => q.status === "active" || q.status === "complete").length;
+}
+
 export function acceptQuest(state: GameState, id: string, silent = false): boolean {
   const q = QUEST_MAP[id];
   if (!q) return false;
+  const already = state.quests[id] && state.quests[id].status !== "turnedIn";
+  if (!silent && !already && activeQuestCount(state) >= MAX_ACTIVE_QUESTS) {
+    notify("Quest Log Full", `You can only carry ${MAX_ACTIVE_QUESTS} quests at once — complete or abandon one first.`, "danger");
+    return false;
+  }
   state.quests[id] = { id, progress: q.objectives.map(() => 0), status: "active", acceptedAt: Date.now() };
   syncCollectObjectives(state, id);
   if (!silent) {
     notify("Quest Accepted", q.title, "quest");
     pushLog(state, `Accepted quest: ${q.title}.`, "quest");
   }
+  return true;
+}
+
+/** Drop a quest. It returns to the available list (unless it is a timed repeatable on cooldown). */
+export function abandonQuest(state: GameState, id: string): boolean {
+  const q = QUEST_MAP[id];
+  const qs = state.quests[id];
+  if (!q || !qs || qs.status === "turnedIn") return false;
+  delete state.quests[id];
+  notify("Quest Abandoned", q.title, "system");
+  pushLog(state, `Abandoned quest: ${q.title}.`, "quest");
   return true;
 }
 
@@ -415,6 +489,18 @@ export function turnInQuest(state: GameState, id: string): { ok: boolean; messag
   qs.status = "turnedIn";
   qs.turnedInAt = Date.now();
   state.stats.questsDone += 1;
+
+  // Amity grows significantly for completing a quest for this NPC.
+  if (q.npc) {
+    const gained = AMITY_QUEST + (q.type === "unique" ? 6 : 0);
+    gainAmity(state, q.npc, gained);
+    const score = amityOf(state, q.npc);
+    const lvl = amityLevel(score);
+    if (lvl.tier >= 2 && score - gained < 20) {
+      notify("Amity Up", `${NPC_MAP[q.npc]?.name ?? q.npc} now regards you as ${lvl.label}.`, "system");
+    }
+  }
+
   notify("Quest Complete", `${q.title} — ${exp.toLocaleString()} EXP, ${gold.toLocaleString()} gold.`, "quest");
   pushLog(state, `Completed quest: ${q.title} (+${exp.toLocaleString()} EXP, +${gold.toLocaleString()} gold).`, "quest");
   evaluateAchievements(state);

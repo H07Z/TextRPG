@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { store, useGame } from "@/game/store";
-import { claimIdle, explore } from "@/game/engine";
+import { autoDescendRift, autoHuntStep, claimIdle, explore, AUTO_HUNT_LEVEL, AUTO_DESCEND_LEVEL } from "@/game/engine";
+import { endCombat, hasContinuation } from "@/game/combat";
 import { combatPower, computeStats, expPercent, expToLevel, fmt } from "@/game/formulas";
 import { CLASS_MAP } from "@/data/classes";
 import { REGION_MAP } from "@/data/regions";
@@ -91,6 +92,37 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
 
   const goCombat = useCallback(() => setTab("combat"), [setTab]);
 
+  // Auto-return to exploration once a fight ends, unless there is a follow-up
+  // to choose (next dungeon wave / rift descent). The finished battle is kept
+  // in `lastCombat`, so its log stays reviewable on the Combat tab.
+  const combatActive = state.combat?.active ?? false;
+  const combatResult = state.combat?.result;
+  useEffect(() => {
+    const c = store.state?.combat;
+    if (!c || c.active) return;
+    if (hasContinuation(c)) {
+      // Rift victories auto-descend when auto-hunt is on and level ≥ 30.
+      if (c.rift && store.state?.settings.autoHunt && store.state.character.level >= AUTO_DESCEND_LEVEL) {
+        store.act((s) => autoDescendRift(s));
+        return;
+      }
+      return; // otherwise the player still presses NEXT / DESCEND
+    }
+    store.act((s) => endCombat(s));
+    if (tab === "combat") setTab("world");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [combatActive, combatResult]);
+
+  // Auto-hunt: while enabled (level 20+) run a step every ~2s.
+  useEffect(() => {
+    if (!state.settings.autoHunt) return;
+    if (state.character.level < AUTO_HUNT_LEVEL) return;
+    const timer = setInterval(() => {
+      store.act((s) => autoHuntStep(s));
+    }, 2200);
+    return () => clearInterval(timer);
+  }, [state.settings.autoHunt, state.character.level]);
+
   return (
     <div className={state.settings.reduceMotion ? "reduce-motion" : ""}>
       {/* toasts */}
@@ -125,6 +157,17 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
             <Chip>✦ {fmt(state.currencies.shards)} Shards</Chip>
             <Chip>◆ {state.currencies.tokens} Seals</Chip>
             <Chip tone="gold">CP {cp.toLocaleString()}</Chip>
+            {state.character.level >= AUTO_HUNT_LEVEL ? (
+              <button
+                className={`btn btn-sm ${state.settings.autoHunt ? "btn-gold" : ""}`}
+                onClick={() => store.act((s) => { s.settings.autoHunt = !s.settings.autoHunt; })}
+                title="Auto-hunt explores and fights automatically (toggle anytime)"
+              >
+                ⚡ AUTO HUNT {state.settings.autoHunt ? "ON" : "OFF"}
+              </button>
+            ) : (
+              <span className="chip" title={`Auto-hunt unlocks at level ${AUTO_HUNT_LEVEL}`}>⚡ Lv{AUTO_HUNT_LEVEL}+</span>
+            )}
           </div>
 
           <div className="hidden w-[210px] flex-col gap-1 md:flex">
@@ -209,7 +252,7 @@ function HomePanel({ state, setTab, onEnterCombat }: { state: GameState; setTab:
 
   return (
     <div className="space-y-4">
-      <Panel gold title={`${region.name} — ${region.town ?? "Wilds"}`} right={<Chip tone="gold">Lv {region.minLevel}–{region.maxLevel}</Chip>}>
+      <Panel gold theme="gold" title={`${region.name} — ${region.town ?? "Wilds"}`} right={<Chip tone="gold">Lv {region.minLevel}–{region.maxLevel}</Chip>}>
         <p className="text-[0.88rem] leading-relaxed text-[var(--ink-dim)]">{region.description}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -230,15 +273,40 @@ function HomePanel({ state, setTab, onEnterCombat }: { state: GameState; setTab:
       </Panel>
 
       {state.settings.showTutorial && tutorial && (
-        <Panel title="Next Step">
+        <Panel title="Next Step" theme="teal">
           <p className="text-[0.88rem] text-[var(--ink)]">{tutorial.title}</p>
           <p className="mt-1 text-[0.8rem] text-[var(--ink-dim)]">{tutorial.body}</p>
           <button className="btn btn-sm mt-3" onClick={() => setTab(tutorial.tab)}>GO THERE</button>
         </Panel>
       )}
 
+      {state.character.level >= AUTO_HUNT_LEVEL && (
+        <Panel
+          title="Auto Systems"
+          theme={state.settings.autoHunt ? "gold" : "gray"}
+          right={
+            <div className="flex items-center gap-2">
+              {state.settings.autoHunt && <Chip tone="gold">Hunting… {state.stats.autoHuntKillCount} kills</Chip>}
+              <button
+                className={`btn btn-sm ${state.settings.autoHunt ? "btn-gold" : ""}`}
+                onClick={() => store.act((s) => { s.settings.autoHunt = !s.settings.autoHunt; })}
+              >
+                ⚡ AUTO HUNT {state.settings.autoHunt ? "ON" : "OFF"}
+              </button>
+            </div>
+          }
+        >
+          <p className="text-[0.82rem] leading-relaxed text-[var(--ink-dim)]">
+            Auto-hunt explores your current region and fights automatically. It stops the moment you fall in battle.
+            {state.character.level >= AUTO_DESCEND_LEVEL
+              ? " Auto-descend is unlocked: while hunting, the Everdark Rift descends fold after fold on its own."
+              : ` Auto-descend into the Everdark Rift unlocks at level ${AUTO_DESCEND_LEVEL}.`}
+          </p>
+        </Panel>
+      )}
+
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Current Objective">
+        <Panel title="Current Objective" theme={anyQuest?.def?.type === "main" ? "gold" : "blue"}>
           {anyQuest?.def ? (
             <>
               <h3 className="font-display text-[1rem] text-[var(--gold-soft)]">{anyQuest.def.title}</h3>

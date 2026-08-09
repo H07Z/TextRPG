@@ -5,9 +5,10 @@ import { EQUIP_MAP, RARITY_META, equipmentByTier } from "@/data/equipment";
 import { RECIPE_MAP } from "@/data/achievements";
 import { SKILL_MAP, skillsForClass } from "@/data/skills";
 import { REGION_TIER } from "@/data/loot";
+import { QUESTS_ALL } from "@/data/quests";
 import { computeStats, enhanceCost, enhanceMultiplier, enhanceSuccessChance } from "./formulas";
 import { rollLootTable, announceLoot } from "./loot";
-import { startCombat } from "./combat";
+import { startCombat, continueDungeon, playerAct } from "./combat";
 import {
   addItem, clampVitals, countItem, evaluateAchievements, findOwned, fullHeal, gainExp, gainGold, isEquipped,
   notify, progressQuests, pushLog, removeItem, spendGold, syncCollectObjectives,
@@ -114,6 +115,28 @@ const EVENTS: WorldEventState[] = [
   },
 ];
 
+/* ------------------------------------------------------- unique quest offers
+ * From the 3rd region onward, a random unique quest can surface while
+ * exploring. It is added to the offering NPC's dialogue and the Quest log
+ * "available" list so the player can choose to accept it (respecting the
+ * active-quest cap). Each region's unique quest is offered at most once.
+ */
+function maybeOfferUniqueQuest(state: GameState): boolean {
+  const region = REGION_MAP[state.world.currentRegion];
+  if (!region || region.order < 3) return false; // 3rd region = cairnfall
+  const candidates = QUESTS_ALL.filter(
+    (q) => q.type === "unique" && q.region === region.id && !state.quests[q.id],
+  );
+  if (!candidates.length) return false;
+  // ~18% chance per exploration in eligible regions.
+  if (Math.random() > 0.18) return false;
+  const q = candidates[Math.floor(Math.random() * candidates.length)];
+  state.pendingUniqueQuest = q.id;
+  notify("RARE OPPORTUNITY", `${q.title} — a unique quest has surfaced near ${region.name}.`, "quest");
+  pushLog(state, `A unique quest surfaces: ${q.title}.`, "quest");
+  return true;
+}
+
 export function explore(state: GameState, locationId: string): ExploreOutcome {
   const loc = ALL_LOCATIONS[locationId];
   if (!loc) return { kind: "empty", text: "There is nothing here." };
@@ -153,6 +176,11 @@ export function explore(state: GameState, locationId: string): ExploreOutcome {
     return { kind: "treasure", gold, text: `You turn up a purse worth ${gold.toLocaleString()} gold.` };
   }
   if (roll < 0.94) {
+    // From the 3rd region (cairnfall) onward, exploring can randomly surface a
+    // unique quest offer — a one-time opportunity from a local NPC.
+    if (maybeOfferUniqueQuest(state)) {
+      return { kind: "discovery", text: "A rare opportunity presents itself — check the town NPCs." };
+    }
     const ev = EVENTS[Math.floor(Math.random() * EVENTS.length)];
     state.pendingEvent = { ...ev };
     return { kind: "event" };
@@ -296,10 +324,11 @@ export function shopEquipmentStock(regionId: string): string[] {
   return Array.from(new Set(picks));
 }
 
-export function buyItem(state: GameState, itemId: string, qty = 1): { ok: boolean; message: string } {
+export function buyItem(state: GameState, itemId: string, qty = 1, discount = 0): { ok: boolean; message: string } {
+  const apply = (base: number) => Math.max(1, Math.round(base * (1 - Math.min(0.2, discount))));
   const item = ITEM_MAP[itemId];
   if (item) {
-    const cost = Math.round(item.value * 1.35) * qty;
+    const cost = apply(item.value * 1.35) * qty;
     if (!spendGold(state, cost)) return { ok: false, message: "Not enough gold." };
     addItem(state, itemId, qty);
     progressQuests(state, { kind: "collect", itemId });
@@ -308,7 +337,7 @@ export function buyItem(state: GameState, itemId: string, qty = 1): { ok: boolea
   }
   const eq = EQUIP_MAP[itemId];
   if (eq) {
-    const cost = Math.round(eq.value * 1.5);
+    const cost = apply(eq.value * 1.5);
     if (!spendGold(state, cost)) return { ok: false, message: "Not enough gold." };
     const owned = { uid: "", defId: eq.id };
     void owned;
@@ -384,9 +413,11 @@ export function enhance(state: GameState, uid: string, usePreserve: boolean): { 
   removeItem(state, stoneId, stones);
   state.stats.enhanceAttempts += 1;
 
-  const chance = enhanceSuccessChance(owned.enhance);
+  const pity = owned.pity ?? 0;
+  const chance = enhanceSuccessChance(owned.enhance, pity);
   if (Math.random() < chance) {
     owned.enhance += 1;
+    owned.pity = 0; // streak broken by success
     state.stats.enhanceSuccess += 1;
     state.stats.highestEnhance = Math.max(state.stats.highestEnhance, owned.enhance);
     progressQuests(state, { kind: "enhance", level: owned.enhance });
@@ -397,19 +428,28 @@ export function enhance(state: GameState, uid: string, usePreserve: boolean): { 
     return { ok: true, success: true, message: `Success — ${def.name} is now +${owned.enhance}.` };
   }
 
+  // Failure. Every failure raises the odds of the next attempt (momentum/pity).
+  owned.pity = pity + 1;
+  const nextChance = Math.round(enhanceSuccessChance(owned.enhance, owned.pity) * 100);
+
   if (usePreserve) {
     removeItem(state, "charm_preserve", 1);
-    pushLog(state, `Enhancement failed on ${def.name}; the charm held the level.`, "equipment");
-    return { ok: true, success: false, message: "Failed — but the Preservation Charm held the enhancement level." };
-  }
-  if (owned.enhance >= 10) {
-    owned.enhance -= 1;
-    pushLog(state, `Enhancement failed. ${def.name} fell to +${owned.enhance}.`, "equipment");
+    pushLog(state, `Enhancement failed on ${def.name}; the charm held it at +${owned.enhance}. Next attempt: ${nextChance}%.`, "equipment");
     clampVitals(state);
-    return { ok: true, success: false, message: `Failed — ${def.name} slipped back to +${owned.enhance}.` };
+    return { ok: true, success: false, message: `Failed — the Preservation Charm held +${owned.enhance}. Momentum raises the next attempt to ${nextChance}%.` };
   }
-  pushLog(state, `Enhancement failed on ${def.name}. Materials lost.`, "equipment");
-  return { ok: true, success: false, message: "Failed — the metal refused. Materials were consumed." };
+
+  // Punishment: the enhancement level drops by one (never below +0).
+  if (owned.enhance > 0) {
+    owned.enhance -= 1;
+    pushLog(state, `Enhancement failed. ${def.name} slipped to +${owned.enhance}. Next attempt: ${nextChance}%.`, "equipment");
+    clampVitals(state);
+    return { ok: true, success: false, message: `Failed — ${def.name} slipped to +${owned.enhance}. Momentum raises the next attempt to ${nextChance}%.` };
+  }
+
+  pushLog(state, `Enhancement failed on ${def.name}. Next attempt: ${nextChance}%.`, "equipment");
+  clampVitals(state);
+  return { ok: true, success: false, message: `Failed — the metal refused. Momentum raises the next attempt to ${nextChance}%.` };
 }
 
 export function reforge(state: GameState, uid: string): { ok: boolean; message: string } {
@@ -511,6 +551,23 @@ export function allocateAttribute(state: GameState, attr: keyof GameState["chara
   return true;
 }
 
+/** Apply a whole staged allocation at once, after the player confirms. */
+export function commitAttributes(
+  state: GameState,
+  pending: Partial<Record<keyof GameState["character"]["allocated"], number>>,
+): { ok: boolean; message: string } {
+  const total = Object.values(pending).reduce((n, v) => n + (v ?? 0), 0);
+  if (total <= 0) return { ok: false, message: "Nothing to confirm." };
+  if (total > state.character.attributePoints) return { ok: false, message: "Not enough attribute points." };
+  for (const [k, v] of Object.entries(pending) as [keyof GameState["character"]["allocated"], number][]) {
+    if (v > 0) state.character.allocated[k] += v;
+  }
+  state.character.attributePoints -= total;
+  clampVitals(state);
+  pushLog(state, `Attributes confirmed (+${total} allocated).`, "system");
+  return { ok: true, message: `Confirmed — ${total} attribute point${total > 1 ? "s" : ""} applied.` };
+}
+
 export function availableSkills(state: GameState) {
   return skillsForClass(state.character.classId);
 }
@@ -566,6 +623,109 @@ export function claimIdle(state: GameState, report: IdleReport) {
   evaluateAchievements(state);
 }
 
+/* ------------------------------------------------------------------ auto-hunt
+ * Automatic hunting becomes available at level 20 (toggle in Settings). While
+ * active it continuously explores the current region and fights with a simple
+ * AI rotation. If the player dies, auto-hunt switches itself OFF.
+ *
+ * At level 30, "auto-descend" unlocks: when auto-hunt is running and the
+ * Everdark Rift combat ends in victory, the next fold is entered automatically.
+ */
+export const AUTO_HUNT_LEVEL = 20;
+export const AUTO_DESCEND_LEVEL = 30;
+
+/** Resolve an active combat with a basic AI (skills → attack → heal when low). */
+export function resolveCombatAI(state: GameState): "victory" | "defeat" | "stall" {
+  const c = state.combat;
+  if (!c) return "stall";
+  // Only fights started by auto-hunt are auto-resolved; manual fights stay
+  // fully in the player's hands even while auto-hunt is toggled on.
+  if (!c.autoHunted) return "stall";
+  const stats = computeStats(state).total;
+  const killsBefore = state.stats.monsterKills;
+  let guard = 0;
+  while (c.active && guard++ < 150) {
+    const potion = state.inventory.find((i) => ITEM_MAP[i.id]?.use?.heal || ITEM_MAP[i.id]?.use?.healPct);
+    if (state.character.hp / stats.hp < 0.4 && potion) {
+      consumeItem(state, potion.id);
+      continue;
+    }
+    const usable = Object.entries(state.skills)
+      .map(([id, lvl]) => ({ def: SKILL_MAP[id], lvl }))
+      .filter(
+        (s) =>
+          s.def?.type === "active" &&
+          (c.cooldowns[s.def.id] ?? 0) <= 0 &&
+          state.character.mp >= s.def.mpCost + s.def.mpPerLevel * (s.lvl - 1),
+      )
+      .sort((a, b) => (b.def.effect?.power ?? 0) - (a.def.effect?.power ?? 0));
+    if (usable.length) {
+      playerAct(state, { type: "skill", id: usable[0].def.id });
+      continue;
+    }
+    playerAct(state, { type: "attack" });
+  }
+  const result = (c.result as "victory" | "defeat" | "stall") ?? "stall";
+  if (result === "victory") state.stats.autoHuntKillCount += state.stats.monsterKills - killsBefore;
+  return result;
+}
+
+/** One auto-hunt step: explore the current region and fight. Returns a summary. */
+export function autoHuntStep(state: GameState): { action: string } {
+  if (state.combat?.active) {
+    const result = resolveCombatAI(state);
+    if (result === "defeat") {
+      // Died — auto-hunt must stop.
+      state.settings.autoHunt = false;
+      notify("Auto Hunt Stopped", "You fell in battle. Auto-hunt is disabled — toggle it back on when ready.", "danger");
+      pushLog(state, "Auto-hunt stopped: you were defeated.", "system");
+    }
+    return { action: result === "victory" ? "won" : result === "defeat" ? "died" : "stalled" };
+  }
+
+  // Explore the current region (prefer not-yet-discovered locations).
+  const region = REGION_MAP[state.world.currentRegion];
+  const candidates = region.locations.filter(
+    (l) => !state.world.discoveredLocations.includes(l.id) || true,
+  );
+  const loc = candidates[Math.floor(Math.random() * candidates.length)];
+  const outcome = explore(state, loc.id);
+
+  if (outcome.kind === "combat") {
+    if (state.combat) state.combat.autoHunted = true;
+    const result = resolveCombatAI(state);
+    if (result === "defeat") {
+      state.settings.autoHunt = false;
+      notify("Auto Hunt Stopped", "You fell in battle. Auto-hunt is disabled.", "danger");
+      pushLog(state, "Auto-hunt stopped: you were defeated.", "system");
+    }
+    return { action: `fought ${MONSTER_MAP[outcome.monsterId]?.name ?? "a monster"}` };
+  }
+  if (outcome.kind === "gather") return { action: "gathered materials" };
+  if (outcome.kind === "event") {
+    // Auto-resolve minor events in the player's favour when hunting.
+    const ev = state.pendingEvent;
+    if (ev) {
+      const good = ev.choices.find((c) => c.outcome !== "leave") ?? ev.choices[0];
+      resolveEvent(state, good.id);
+      return { action: `handled "${ev.title}"` };
+    }
+  }
+  return { action: "explored" };
+}
+
+/** Call after a rift victory — auto-descends when unlocked and enabled. */
+export function autoDescendRift(state: GameState): boolean {
+  if (!state.settings.autoHunt) return false;
+  if (state.character.level < AUTO_DESCEND_LEVEL) return false;
+  const c = state.combat;
+  if (!c?.rift || c.active || c.result !== "victory") return false;
+  startRift(state, (c.rift?.wave ?? 1) + 1);
+  if (state.combat) state.combat.autoHunted = true;
+  pushLog(state, `Auto-descend: entering rift fold ${c.rift.wave + 1}.`, "system");
+  return true;
+}
+
 /* ------------------------------------------------------------------ misc */
 export function regionProgress(state: GameState, regionId: string): number {
   const region = REGION_MAP[regionId];
@@ -589,7 +749,9 @@ export function enhancePreview(state: GameState, uid: string) {
   return {
     current: enhanceMultiplier(owned.enhance),
     next: enhanceMultiplier(owned.enhance + 1),
-    chance: enhanceSuccessChance(owned.enhance),
+    chance: enhanceSuccessChance(owned.enhance, owned.pity ?? 0),
+    baseChance: enhanceSuccessChance(owned.enhance, 0),
+    pity: owned.pity ?? 0,
     cost: enhanceCost(def.tier, owned.enhance),
     stone: stoneForLevel(owned.enhance),
   };

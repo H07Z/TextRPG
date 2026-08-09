@@ -717,6 +717,7 @@ function finishDungeon(state: GameState) {
   notify("DUNGEON CLEARED", `${def.name} (${diff.label}) — ${exp.toLocaleString()} EXP, ${gold.toLocaleString()} gold.`, "boss");
   pushLog(state, `Cleared ${def.name} on ${diff.label}.`, "system");
   evaluateAchievements(state);
+  state.lastCombat = state.combat; // keep the log viewable on the Combat tab
   state.combat = null;
 }
 
@@ -729,5 +730,14 @@ export function endCombat(state: GameState) {
       return;
     }
   }
+  state.lastCombat = state.combat; // preserve the finished battle for review
   state.combat = null;
+}
+
+/** True when a finished fight has a follow-up the player must choose (dungeon wave / rift descent). */
+export function hasContinuation(c: CombatState): boolean {
+  if (c.active || c.result !== "victory") return false;
+  if (c.dungeon && c.dungeon.index + 1 < c.dungeon.queue.length) return true;
+  if (c.rift) return true;
+  return false;
 }

@@ -32,7 +32,7 @@ export default function WorldPanel({ state, onEnterCombat }: { state: GameState;
   return (
     <div className="space-y-4">
       {ev && (
-        <Panel title={ev.title} gold>
+        <Panel title={ev.title} gold theme="rose">
           <p className="text-[0.88rem] italic leading-relaxed text-[var(--ink-dim)]">{ev.text}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {ev.choices.map((ch) => (
@@ -55,6 +55,7 @@ export default function WorldPanel({ state, onEnterCombat }: { state: GameState;
       <Panel
         title={region.name}
         gold
+        theme="gold"
         right={<Chip tone="gold">Recommended Lv {region.minLevel}–{region.maxLevel}</Chip>}
       >
         <p className="text-[0.86rem] leading-relaxed text-[var(--ink-dim)]">{region.description}</p>
@@ -92,7 +93,7 @@ export default function WorldPanel({ state, onEnterCombat }: { state: GameState;
         </div>
       </Panel>
 
-      <Panel title="Wardens of the Region">
+      <Panel title="Wardens of the Region" theme="rose">
         <div className="grid-cards">
           {region.bosses.map((bid) => {
             const boss = MONSTER_MAP[bid];

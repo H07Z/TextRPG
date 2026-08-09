@@ -306,6 +306,83 @@ REGIONS.forEach((region) => {
   }
 });
 
+/* ------------------------------------------------------- unique quests
+ * Rare, randomly-offered one-time quests available from the 3rd region
+ * (cairnfall) onward. Each is tied to an NPC and grants amity + strong loot.
+ */
+const UNIQUE_QUESTS: QuestDef[] = [
+  {
+    id: "q_unique_grave_light", title: "A Lantern in the Dark", type: "unique", region: "cairnfall", npc: "npc_lisbet", levelReq: 20,
+    summary: "The grave-goods broker wants something she can feel good about selling once.",
+    brief: "Lisbet sold a lantern once that never needed lighting. She wants another — and there's only one place to find the wick: the heart of the Drowned Throne Room.",
+    completion: "The lantern is lit. Lisbet is staring at it, which is a new look for her.",
+    objectives: [
+      { kind: "explore", target: "cf_throne", count: 3, label: "Scout the Drowned Throne Room" },
+      { kind: "boss", target: "m_cairnfall_boss_ashen_queen", count: 1, label: "Face the Ashen Queen" },
+      { kind: "collect", target: "qi_queens_seal", count: 1, label: "Recover the Queen's Seal" },
+    ],
+    rewards: { exp: 22000, gold: 14000, shards: 10, items: [{ id: "tome_greater", qty: 1 }] },
+  },
+  {
+    id: "q_unique_storm_bell", title: "The Bell That Rings Itself", type: "unique", region: "skyfang", npc: "npc_cobb", levelReq: 32,
+    summary: "Cobb claims he can hear a bell above the thunder. Nobody believes him. That's the problem.",
+    brief: "Cobb's been deaf in one ear since the war, but he swears there's a bell at the summit that rings when it should be silent. Climb and find the truth — and don't drop it.",
+    completion: "You bring the bell down. It rings the entire way, and Cobb is not surprised.",
+    objectives: [
+      { kind: "explore", target: "sf_summit", count: 3, label: "Climb under the Thunderhead" },
+      { kind: "boss", target: "m_skyfang_boss_stormcrown", count: 1, label: "Defeat Vhaarik Stormcrown" },
+    ],
+    rewards: { exp: 60000, gold: 34000, shards: 16, items: [{ id: "elixir_focus", qty: 3 }] },
+  },
+  {
+    id: "q_unique_sand_song", title: "The Glass Sings", type: "unique", region: "sunsear", npc: "npc_saf", levelReq: 44,
+    summary: "Saf has been listening to the glassfields hum. She thinks they're trying to say something.",
+    brief: "The brass filament in Saf's shop hums when someone lies. The glassfield hums when it's true. She needs a recording — from the very centre of the signed circles.",
+    completion: "The filament has wrapped itself around the vial of sand. It's humming. It won't stop.",
+    objectives: [
+      { kind: "explore", target: "ss_mirage", count: 3, label: "Walk into the Mirage Basin" },
+      { kind: "boss", target: "m_sunsear_boss_glass_pharaoh", count: 1, label: "End the Glass Pharaoh" },
+    ],
+    rewards: { exp: 140000, gold: 75000, shards: 22, items: [{ id: "tome_greater", qty: 2 }] },
+  },
+  {
+    id: "q_unique_fen_vow", title: "The Vow in the Water", type: "unique", region: "mirebloom", npc: "npc_quill", levelReq: 56,
+    summary: "Quill keeps promises. The Fen keeps him.",
+    brief: "Quill swore to the Stillmother he'd come back for her. He hasn't, and now the water holds him to it. Bring her something that breaks a promise — and break it properly.",
+    completion: "The water lets go. Quill says nothing for a long time, and then he thanks you by name.",
+    objectives: [
+      { kind: "explore", target: "mb_still", count: 3, label: "Find the Still Water" },
+      { kind: "boss", target: "m_mirebloom_boss_stillmother", count: 1, label: "Face the Stillmother" },
+    ],
+    rewards: { exp: 260000, gold: 130000, shards: 28, items: [{ id: "charm_preserve", qty: 2 }] },
+  },
+  {
+    id: "q_unique_accord_sign", title: "The Other Signer", type: "unique", region: "rendfields", npc: "npc_orin", levelReq: 68,
+    summary: "Orin found a second copy of the Grey Accord with a name he doesn't recognise.",
+    brief: "The Accord has a signature that isn't yours and isn't Corvane's. Someone else signed it, and they're still walking the field. Find them before they sign something worse.",
+    completion: "The other signer is at peace. Orin burns the copy and thanks you, twice.",
+    objectives: [
+      { kind: "explore", target: "rf_accord", count: 3, label: "Reach the Accord Stone" },
+      { kind: "boss", target: "m_rendfields_boss_grey_marshal", count: 1, label: "Refuse the Marshal" },
+    ],
+    rewards: { exp: 500000, gold: 240000, shards: 36, items: [{ id: "tome_greater", qty: 3 }] },
+  },
+  {
+    id: "q_unique_forge_name", title: "The Name in the Forge", type: "unique", region: "deepworks", npc: "npc_ferrick", levelReq: 80,
+    summary: "Ferrick's anvil remembers a name that isn't his.",
+    brief: "When the forges ran, they beat a name into every piece. Ferrick found the name on his own anvil — and it's yours. Find out who was making things in your name, and stop them.",
+    completion: "The forges are silent. The name is yours again — and now you know what it's for.",
+    objectives: [
+      { kind: "explore", target: "dw_forge", count: 3, label: "Search Cold Forge Row" },
+      { kind: "boss", target: "m_deepworks_boss_forgefather", count: 1, label: "Silence the Forgefather" },
+    ],
+    rewards: { exp: 950000, gold: 430000, shards: 44, items: [{ id: "charm_preserve", qty: 3 }] },
+  },
+];
+
+// unique quests are not auto-accepted; they appear in the NPC dialogue and as random offers.
+QUESTS.push(...UNIQUE_QUESTS);
+
 /* ------------------------------------------------------- repeatables */
 QUESTS.push(
   {

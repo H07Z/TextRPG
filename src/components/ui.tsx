@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { EQUIP_MAP, RARITY_META, SLOTS } from "@/data/equipment";
 import { ITEM_MAP } from "@/data/items";
 import { equipStats, fmt, fmtStat, PERCENT_STATS, STAT_LABEL, ATTR_LABEL } from "@/game/formulas";
@@ -17,9 +18,25 @@ export function Bar({
   );
 }
 
-export function Panel({ title, right, children, className = "", gold = false }: {
+export function Panel({ title, right, children, className = "", gold = false, theme }: {
   title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string; gold?: boolean;
+  theme?: "gold" | "violet" | "green" | "blue" | "gray" | "rose" | "teal";
 }) {
+  if (theme) {
+    return (
+      <section className={`theme-card theme-${theme} ${className}`}>
+        <div className="theme-card-body">
+          {title && (
+            <header className="flex items-center justify-between gap-3 pb-2.5">
+              <h2 className="font-display text-[0.95rem] tracking-wide text-[var(--gold-soft)]">{title}</h2>
+              {right}
+            </header>
+          )}
+          <div className={title ? "pt-1" : ""}>{children}</div>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={`panel ${gold ? "panel-gold" : ""} ${className}`}>
       {title && (
@@ -29,6 +46,29 @@ export function Panel({ title, right, children, className = "", gold = false }: 
         </header>
       )}
       <div className="p-4">{children}</div>
+    </section>
+  );
+}
+
+/** Uiverse-style animated-gradient card, used for themed quest rows & sections. */
+export function ThemeCard({
+  theme, pop = false, children, className = "", onClick, title,
+}: {
+  theme: "gold" | "violet" | "green" | "blue" | "gray" | "rose" | "teal";
+  pop?: boolean;
+  children: ReactNode;
+  className?: string;
+  onClick?: () => void;
+  title?: string;
+}) {
+  return (
+    <section
+      title={title}
+      onClick={onClick}
+      className={`theme-card theme-${theme} ${pop ? "theme-pop" : ""} ${className}`}
+      style={onClick ? { cursor: "pointer" } : undefined}
+    >
+      <div className="theme-card-body">{children}</div>
     </section>
   );
 }
@@ -65,11 +105,20 @@ export function Hint({ content, children, className = "" }: { content: ReactNode
       onClick={(e) => (pos ? setPos(null) : show(e))}
     >
       {children}
-      {pos && (
-        <span className="tooltip animate-rise" style={{ left: pos.x, top: pos.y }}>
-          <span className="panel panel-gold block p-3 text-xs leading-relaxed">{content}</span>
-        </span>
-      )}
+      {/*
+        The tooltip is portaled to <body> so it escapes any ancestor with a
+        transform / backdrop-filter (every .panel has one), which would
+        otherwise become the containing block for `position: fixed` and throw
+        the viewport-based coordinates off, hiding the tooltip entirely.
+      */}
+      {pos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="tooltip animate-rise" style={{ left: pos.x, top: pos.y }}>
+            <span className="panel panel-gold block p-3 text-xs leading-relaxed">{content}</span>
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

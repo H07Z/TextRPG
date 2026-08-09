@@ -1,12 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import { CLASS_MAP } from "@/data/classes";
 import { TITLE_MAP } from "@/data/achievements";
 import { ATTR_LABEL, combatPower, computeStats, expPercent, expToLevel, fmt, fmtStat, STAT_LABEL } from "@/game/formulas";
-import { allocateAttribute } from "@/game/engine";
+import { commitAttributes } from "@/game/engine";
 import { store } from "@/game/store";
-import type { AttrKey, GameState, StatBlock } from "@/game/types";
+import type { AttrKey, Attributes, GameState, StatBlock } from "@/game/types";
 import { Bar, Chip, Hint, Panel, StatLine } from "../ui";
+
+const EMPTY_ALLOC: Attributes = { str: 0, dex: 0, int: 0, vit: 0, wis: 0, luk: 0 };
 
 const PRIMARY: (keyof StatBlock)[] = ["hp", "mp", "attack", "magicAttack", "defense", "magicDefense", "accuracy", "evasion", "critRate", "critDamage"];
 const SECONDARY: (keyof StatBlock)[] = ["attackSpeed", "moveSpeed", "hpRegen", "mpRegen", "damageReduction", "penetration", "resistance", "statusResist"];
@@ -21,7 +24,7 @@ export default function CharacterPanel({ state }: { state: GameState }) {
   return (
     <div className="grid gap-4 xl:grid-cols-[380px_1fr]">
       <div className="space-y-4">
-        <Panel gold>
+        <Panel gold theme="gold">
           <div className="text-center">
             <div className="mono text-[0.66rem] uppercase tracking-[0.3em] text-[var(--ink-faint)]">{title?.name ?? "Untitled"}</div>
             <h2 className="font-display title-glow mt-1 text-3xl text-[var(--gold-soft)]">{state.character.name}</h2>
@@ -44,32 +47,8 @@ export default function CharacterPanel({ state }: { state: GameState }) {
           </div>
         </Panel>
 
-        <Panel title="Attributes" right={<Chip tone={state.character.attributePoints > 0 ? "gold" : "default"}>{state.character.attributePoints} points</Chip>}>
-          <div className="space-y-1.5">
-            {(Object.keys(b.attrs) as AttrKey[]).map((k) => (
-              <div key={k} className="flex items-center gap-2">
-                <span className="w-24 text-[0.8rem] text-[var(--ink-dim)]">{ATTR_LABEL[k]}</span>
-                <span className="mono flex-1 text-[0.85rem] text-[var(--ink)]">{b.attrs[k]}</span>
-                <span className="text-[0.68rem] text-[var(--ink-faint)]">
-                  base {Math.round(CLASS_MAP[state.character.classId].base[k] + CLASS_MAP[state.character.classId].growth[k] * (state.character.level - 1))}
-                  {state.character.allocated[k] > 0 && ` +${state.character.allocated[k]}`}
-                </span>
-                <button
-                  className="btn btn-sm"
-                  disabled={state.character.attributePoints < 1}
-                  onClick={() => store.act((s) => allocateAttribute(s, k))}
-                  aria-label={`Increase ${ATTR_LABEL[k]}`}
-                >
-                  +
-                </button>
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 text-[0.7rem] leading-snug text-[var(--ink-faint)]">
-            STR raises physical attack · DEX raises accuracy, evasion and attack · INT raises magical attack ·
-            VIT raises HP and defense · WIS raises MP, magic defense and regeneration · LUK raises critical rate, critical damage and loot quality.
-          </p>
-        </Panel>
+        <AttributesPanel state={state} b={b} />
+        <AttributeHelp />
 
         <Panel title="Titles" right={<Chip>{state.titles.length} owned</Chip>}>
           <div className="space-y-1.5">
@@ -99,7 +78,7 @@ export default function CharacterPanel({ state }: { state: GameState }) {
       </div>
 
       <div className="space-y-4">
-        <Panel title="Combat Statistics" right={<Chip tone="gold">{cls.role}</Chip>}>
+        <Panel title="Combat Statistics" theme="blue" right={<Chip tone="gold">{cls.role}</Chip>}>
           <div className="grid gap-x-6 sm:grid-cols-2">
             {PRIMARY.map((k) => (
               <Hint
@@ -127,12 +106,12 @@ export default function CharacterPanel({ state }: { state: GameState }) {
           </div>
         </Panel>
 
-        <Panel title={`Class Passive — ${cls.passive.name}`}>
+        <Panel title={`Class Passive — ${cls.passive.name}`} theme="violet">
           <p className="text-[0.85rem] leading-relaxed text-[var(--ink-dim)]">{cls.passive.description}</p>
           <p className="mt-2 text-[0.8rem] italic text-[var(--ink-faint)]">{cls.playstyle}</p>
         </Panel>
 
-        <Panel title="Chronicle">
+        <Panel title="Chronicle" theme="gray">
           <div className="grid gap-x-6 sm:grid-cols-2">
             <StatLine label="Monsters defeated" value={fmt(state.stats.monsterKills)} />
             <StatLine label="Elites defeated" value={fmt(state.stats.eliteKills)} />
@@ -154,5 +133,107 @@ export default function CharacterPanel({ state }: { state: GameState }) {
         </Panel>
       </div>
     </div>
+  );
+}
+
+function AttributesPanel({ state, b }: { state: GameState; b: { attrs: Attributes } }) {
+  const [pending, setPending] = useState<Attributes>({ ...EMPTY_ALLOC });
+  const [confirming, setConfirming] = useState(false);
+  const cls = CLASS_MAP[state.character.classId];
+
+  const spent = (Object.values(pending) as number[]).reduce((n, v) => n + v, 0);
+  const remaining = state.character.attributePoints - spent;
+
+  const adjust = (k: AttrKey, delta: number) => {
+    setConfirming(false);
+    setPending((p) => {
+      const next = Math.max(0, p[k] + delta);
+      if (delta > 0 && remaining < 1) return p;
+      return { ...p, [k]: next };
+    });
+  };
+
+  const reset = () => { setPending({ ...EMPTY_ALLOC }); setConfirming(false); };
+  const apply = () => {
+    store.act((s) => commitAttributes(s, pending));
+    reset();
+  };
+
+  return (
+    <Panel
+      title="Attributes"
+      right={<Chip tone={remaining > 0 ? "gold" : "default"}>{remaining} point{remaining === 1 ? "" : "s"}</Chip>}
+    >
+      <div className="space-y-1.5">
+        {(Object.keys(b.attrs) as AttrKey[]).map((k) => {
+          const committedBonus = state.character.allocated[k];
+          const pend = pending[k];
+          return (
+            <div key={k} className="flex items-center gap-2">
+              <span className="w-24 text-[0.8rem] text-[var(--ink-dim)]">{ATTR_LABEL[k]}</span>
+              <span className="mono flex-1 text-[0.85rem] text-[var(--ink)]">
+                {b.attrs[k] + pend}
+                {pend > 0 && <span className="text-[var(--teal)]"> (+{pend})</span>}
+              </span>
+              <span className="text-[0.66rem] text-[var(--ink-faint)]">
+                base {Math.round(cls.base[k] + cls.growth[k] * (state.character.level - 1))}
+                {committedBonus > 0 && ` +${committedBonus}`}
+              </span>
+              <button
+                className="btn btn-sm"
+                disabled={pend < 1}
+                onClick={() => adjust(k, -1)}
+                aria-label={`Decrease pending ${ATTR_LABEL[k]}`}
+              >
+                −
+              </button>
+              <button
+                className="btn btn-sm"
+                disabled={remaining < 1}
+                onClick={() => adjust(k, 1)}
+                aria-label={`Increase pending ${ATTR_LABEL[k]}`}
+              >
+                +
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {spent > 0 && (
+        <div className="mt-3">
+          {!confirming ? (
+            <div className="flex gap-2">
+              <button className="btn btn-gold flex-1" onClick={() => setConfirming(true)}>
+                CONFIRM {spent} POINT{spent === 1 ? "" : "S"}
+              </button>
+              <button className="btn" onClick={reset}>RESET</button>
+            </div>
+          ) : (
+            <div className="panel-inset p-3">
+              <p className="text-[0.8rem] text-[var(--ink)]">
+                Apply {spent} attribute point{spent === 1 ? "" : "s"}? This cannot be undone.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button className="btn btn-gold flex-1" onClick={apply}>YES, APPLY</button>
+                <button className="btn" onClick={() => setConfirming(false)}>CANCEL</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function AttributeHelp() {
+  return (
+    <Panel title="What Attributes Do">
+      <p className="text-[0.72rem] leading-snug text-[var(--ink-faint)]">
+        STR raises physical attack · DEX raises accuracy, evasion and attack · INT raises magical attack ·
+        VIT raises HP and defense · WIS raises MP, magic defense and regeneration · LUK raises critical rate,
+        critical damage and loot quality. Stage points with + / −, then confirm to apply them.
+      </p>
+    </Panel>
   );
 }

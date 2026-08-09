@@ -45,7 +45,8 @@ export function enhanceMultiplier(level: number): number {
   return 1 + 0.075 * level + 0.0045 * level * level;
 }
 
-export function enhanceSuccessChance(level: number): number {
+/** Base odds for the next enhancement level, before any accumulated pity. */
+export function enhanceBaseChance(level: number): number {
   if (level < 3) return 1;
   if (level < 5) return 0.9;
   if (level < 8) return 0.78 - (level - 5) * 0.03;
@@ -53,6 +54,19 @@ export function enhanceSuccessChance(level: number): number {
   if (level < 16) return 0.48 - (level - 12) * 0.04;
   if (level < 20) return 0.3 - (level - 16) * 0.03;
   return Math.max(0.06, 0.18 - (level - 20) * 0.015);
+}
+
+/** How much a single failure adds to the next attempt's odds. */
+export const PITY_STEP = 0.08;
+
+/**
+ * Effective success chance including "momentum": every failure at this level
+ * makes the next attempt more likely, and the streak resets on success.
+ */
+export function enhanceSuccessChance(level: number, pity = 0): number {
+  const base = enhanceBaseChance(level);
+  if (base >= 1) return 1;
+  return Math.min(0.95, base + pity * PITY_STEP);
 }
 
 export function enhanceCost(tier: number, level: number): { gold: number; stones: number } {

@@ -9,7 +9,7 @@ import { RECIPES } from "@/data/achievements";
 import { REGION_TIER } from "@/data/loot";
 import { QUEST_MAP } from "@/data/quests";
 import { fmt } from "@/game/formulas";
-import { acceptQuest, addEquipment, availableQuests, countItem, findOwned, isEquipped, notify, turnInQuest } from "@/game/state";
+import { acceptQuest, addEquipment, amityDiscount, amityLevel, amityOf, availableQuests, countItem, findOwned, interactWithNpc, isEquipped, MAX_ACTIVE_QUESTS, notify, turnInQuest } from "@/game/state";
 import { buyItem, craft, enhance, enhancePreview, healAtNpc, reforge, repairAll, sellItem, shopEquipmentStock } from "@/game/engine";
 import { store } from "@/game/store";
 import type { GameState, NpcDef } from "@/game/types";
@@ -24,6 +24,17 @@ export default function NpcPanel({ state }: { state: GameState }) {
 
   if (!npc) return <Empty>Nobody here will speak to you.</Empty>;
 
+  const amityScore = amityOf(state, npc.id);
+  const amityLvl = amityLevel(amityScore);
+  const discount = amityDiscount(state, npc.id);
+
+  const selectNpc = (id: string) => {
+    setSelectedId(id);
+    setMsg("");
+    // Interacting (opening a conversation) earns a little amity, throttled.
+    store.act((s) => { interactWithNpc(s, id); });
+  };
+
   return (
     <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
       <Panel title={`${region.town ?? region.name} — Residents`}>
@@ -31,15 +42,16 @@ export default function NpcPanel({ state }: { state: GameState }) {
           {npcs.map((n) => {
             const offers = availableQuests(state, n.id).length;
             const ready = Object.values(state.quests).filter((q) => q.status === "complete" && QUEST_MAP[q.id]?.npc === n.id).length;
+            const a = amityLevel(amityOf(state, n.id)).tier;
             return (
               <button
                 key={n.id}
-                onClick={() => { setSelectedId(n.id); setMsg(""); }}
+                onClick={() => selectNpc(n.id)}
                 className={`nav-item ${n.id === npc.id ? "active" : ""}`}
               >
                 <span className="flex-1 text-left">
                   <span className="block text-[0.85rem]">{n.name}</span>
-                  <span className="block text-[0.66rem] uppercase tracking-wider text-[var(--ink-faint)]">{n.role}</span>
+                  <span className="block text-[0.66rem] uppercase tracking-wider text-[var(--ink-faint)]">{n.role} · ♥{a}</span>
                 </span>
                 {(offers > 0 || ready > 0) && <span className="badge">{ready > 0 ? "!" : offers}</span>}
               </button>
@@ -49,12 +61,38 @@ export default function NpcPanel({ state }: { state: GameState }) {
       </Panel>
 
       <div className="space-y-4">
-        <Panel title={`${npc.name} — ${npc.epithet}`} gold>
-          <div className="space-y-1.5">
+        <Panel title={`${npc.name} — ${npc.epithet}`} gold theme="gold">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="mono text-[0.66rem] uppercase tracking-[0.25em] text-[var(--ink-faint)]">
+              Amity: <span className="text-[var(--gold-soft)]">{amityScore}/100</span>
+              <span className="text-[var(--violet)]"> · {amityLvl.label}</span>
+              {discount > 0 && <span className="text-[var(--teal)]"> · {Math.round(discount * 100)}% discount</span>}
+            </div>
+            <button
+              className="btn btn-sm"
+              onClick={() => setMsg(store.act((s) => interactWithNpc(s, npc.id) ? "You spend time with them, sharing stories." : "You've already spoken at length recently.") ?? "")}
+            >
+              CHAT
+            </button>
+          </div>
+          <div className="bar mt-2" style={{ height: 6 }}>
+            <span
+              style={{
+                width: `${amityScore}%`,
+                background: "linear-gradient(90deg,#7c5cff,#f0cd82)",
+                boxShadow: "0 0 10px rgba(217,164,65,.4)",
+              }}
+            />
+          </div>
+          <div className="mt-2 space-y-1.5">
             {npc.dialogue.map((line, i) => (
               <p key={i} className="text-[0.86rem] italic leading-relaxed text-[var(--ink-dim)]">&ldquo;{line}&rdquo;</p>
             ))}
           </div>
+          <p className="mt-2 text-[0.7rem] text-[var(--ink-faint)]">
+            Talking earns +2 amity (once per minute); completing their quests earns +8. Higher amity unlocks discounts
+            and friendlier service.
+          </p>
           {msg && <p className="panel-inset mt-3 px-3 py-2 text-[0.82rem] text-[var(--gold-soft)]">{msg}</p>}
           {npc.services?.includes("heal") && (
             <button className="btn btn-gold btn-sm mt-3" onClick={() => setMsg(store.act((s) => healAtNpc(s)) ?? "")}>
@@ -111,7 +149,13 @@ function NpcQuests({ npc, state, setMsg }: { npc: NpcDef; state: GameState; setM
                   <Chip>Lv {q.levelReq}+</Chip>
                 </div>
               </div>
-              <button className="btn btn-sm" onClick={() => { store.act((s) => acceptQuest(s, q.id)); setMsg(`Accepted: ${q.title}`); }}>
+              <button
+                className="btn btn-sm"
+                onClick={() => {
+                  const ok = store.act((s) => acceptQuest(s, q.id));
+                  setMsg(ok ? `Accepted: ${q.title}` : `Quest log full (${MAX_ACTIVE_QUESTS} max) — hand in or abandon one first.`);
+                }}
+              >
                 ACCEPT
               </button>
             </div>
@@ -126,14 +170,18 @@ function NpcQuests({ npc, state, setMsg }: { npc: NpcDef; state: GameState; setM
 function ShopSection({ npc, state, setMsg }: { npc: NpcDef; state: GameState; setMsg: (s: string) => void }) {
   const [mode, setMode] = useState<"buy" | "sell">("buy");
   const gear = shopEquipmentStock(state.world.currentRegion);
+  const discount = amityDiscount(state, npc.id);
 
   return (
     <Panel
       title={`${npc.name}'s Stock`}
       right={
-        <div className="flex gap-1">
-          <button className={`btn btn-sm ${mode === "buy" ? "btn-gold" : ""}`} onClick={() => setMode("buy")}>BUY</button>
-          <button className={`btn btn-sm ${mode === "sell" ? "btn-gold" : ""}`} onClick={() => setMode("sell")}>SELL</button>
+        <div className="flex items-center gap-2">
+          {discount > 0 && <Chip tone="good">{Math.round(discount * 100)}% off</Chip>}
+          <div className="flex gap-1">
+            <button className={`btn btn-sm ${mode === "buy" ? "btn-gold" : ""}`} onClick={() => setMode("buy")}>BUY</button>
+            <button className={`btn btn-sm ${mode === "sell" ? "btn-gold" : ""}`} onClick={() => setMode("sell")}>SELL</button>
+          </div>
         </div>
       }
     >
@@ -143,16 +191,19 @@ function ShopSection({ npc, state, setMsg }: { npc: NpcDef; state: GameState; se
             {(npc.shop ?? []).map((id) => {
               const item = ITEM_MAP[id];
               if (!item) return null;
-              const price = Math.round(item.value * 1.35);
+              const price = Math.round(item.value * 1.35 * (1 - discount));
               return (
                 <div key={id} className="slot-card p-2.5">
                   <Hint content={<ItemTooltip id={id} qty={countItem(state, id)} />}>
                     <span className="block cursor-help text-[0.85rem]"><RarityText rarity={item.rarity}>{item.name}</RarityText></span>
                   </Hint>
-                  <div className="mono mt-1 text-[0.72rem] text-[var(--gold-soft)]">{fmt(price)} gold</div>
+                  <div className="mono mt-1 text-[0.72rem] text-[var(--gold-soft)]">
+                    {fmt(price)} gold
+                    {discount > 0 && <span className="text-[var(--ink-faint)]"> <s>{fmt(Math.round(item.value * 1.35))}</s></span>}
+                  </div>
                   <div className="mt-2 grid grid-cols-2 gap-1">
-                    <button className="btn btn-sm" disabled={state.currencies.gold < price} onClick={() => setMsg(store.act((s) => buyItem(s, id, 1))?.message ?? "")}>×1</button>
-                    <button className="btn btn-sm" disabled={state.currencies.gold < price * 5} onClick={() => setMsg(store.act((s) => buyItem(s, id, 5))?.message ?? "")}>×5</button>
+                    <button className="btn btn-sm" disabled={state.currencies.gold < price} onClick={() => setMsg(store.act((s) => buyItem(s, id, 1, discount))?.message ?? "")}>×1</button>
+                    <button className="btn btn-sm" disabled={state.currencies.gold < price * 5} onClick={() => setMsg(store.act((s) => buyItem(s, id, 5, discount))?.message ?? "")}>×5</button>
                   </div>
                 </div>
               );
@@ -163,7 +214,7 @@ function ShopSection({ npc, state, setMsg }: { npc: NpcDef; state: GameState; se
             {gear.map((id) => {
               const def = EQUIP_MAP[id];
               if (!def) return null;
-              const price = Math.round(def.value * 1.5);
+              const price = Math.round(def.value * 1.5 * (1 - discount));
               return (
                 <div key={id} className="slot-card p-2.5">
                   <Hint content={<EquipTooltip owned={{ uid: "preview", defId: id, enhance: 0, durability: 100 }} />}>
@@ -173,7 +224,7 @@ function ShopSection({ npc, state, setMsg }: { npc: NpcDef; state: GameState; se
                     {def.slot} · Lv {def.levelReq} · {RARITY_META[def.rarity].label}
                   </div>
                   <div className="mono mt-1 text-[0.72rem] text-[var(--gold-soft)]">{fmt(price)} gold</div>
-                  <button className="btn btn-sm mt-2 w-full" disabled={state.currencies.gold < price} onClick={() => setMsg(store.act((s) => buyItem(s, id))?.message ?? "")}>
+                  <button className="btn btn-sm mt-2 w-full" disabled={state.currencies.gold < price} onClick={() => setMsg(store.act((s) => buyItem(s, id, 1, discount))?.message ?? "")}>
                     BUY
                   </button>
                 </div>
@@ -247,13 +298,19 @@ function SmithSection({ state, setMsg }: { state: GameState; setMsg: (s: string)
               <div className="grid gap-1 text-[0.8rem] sm:grid-cols-2">
                 <div className="flex justify-between"><span className="text-[var(--ink-dim)]">Current bonus</span><span className="mono">×{preview.current.toFixed(2)}</span></div>
                 <div className="flex justify-between"><span className="text-[var(--ink-dim)]">After +{owned.enhance + 1}</span><span className="mono text-[var(--teal)]">×{preview.next.toFixed(2)}</span></div>
-                <div className="flex justify-between"><span className="text-[var(--ink-dim)]">Success chance</span><span className="mono text-[var(--gold-soft)]">{Math.round(preview.chance * 100)}%</span></div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--ink-dim)]">Success chance</span>
+                  <span className="mono text-[var(--gold-soft)]">
+                    {Math.round(preview.chance * 100)}%
+                    {preview.pity > 0 && <span className="text-[var(--teal)]"> (base {Math.round(preview.baseChance * 100)}% +{Math.round((preview.chance - preview.baseChance) * 100)}% momentum)</span>}
+                  </span>
+                </div>
                 <div className="flex justify-between"><span className="text-[var(--ink-dim)]">Gold cost</span><span className="mono">{fmt(preview.cost.gold)}</span></div>
                 <div className="flex justify-between">
                   <span className="text-[var(--ink-dim)]">{ITEM_MAP[preview.stone].name}</span>
                   <span className="mono">{preview.cost.stones} (held {countItem(state, preview.stone)})</span>
                 </div>
-                <div className="flex justify-between"><span className="text-[var(--ink-dim)]">Failure at +10 or higher</span><span className="mono text-[var(--danger)]">−1 level</span></div>
+                <div className="flex justify-between"><span className="text-[var(--ink-dim)]">On failure</span><span className="mono text-[var(--danger)]">−1 level, +odds next</span></div>
               </div>
 
               <label className="mt-3 flex items-center gap-2 text-[0.78rem] text-[var(--ink-dim)]">

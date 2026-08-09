@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { EQUIP_MAP, RARITY_META, RARITY_ORDER, SLOTS } from "@/data/equipment";
 import { ITEM_MAP } from "@/data/items";
 import { fmt } from "@/game/formulas";
@@ -22,7 +22,11 @@ export default function InventoryPanel({ state }: { state: GameState }) {
   const [query, setQuery] = useState("");
   const [msg, setMsg] = useState("");
 
-  const bag = useMemo(() => {
+  // NOTE: the store mutates one persistent state object in place and bumps a
+  // version to re-render, so the `state` reference never changes. Memoising on
+  // `[state]` would therefore cache stale lists (sold items lingering, equipped
+  // items not moving). We recompute every render — the lists are tiny.
+  const bag = (() => {
     const list = state.bag.filter((b) => !isEquipped(state, b.uid));
     const filtered = list.filter((b) => {
       const def = EQUIP_MAP[b.defId];
@@ -42,9 +46,9 @@ export default function InventoryPanel({ state }: { state: GameState }) {
       if (sort === "value") return c.value * (1 + y.enhance) - a.value * (1 + x.enhance);
       return a.name.localeCompare(c.name);
     });
-  }, [state, filter, sort, query]);
+  })();
 
-  const items = useMemo(() => {
+  const items = (() => {
     return state.inventory
       .filter((i) => {
         const def = ITEM_MAP[i.id];
@@ -60,7 +64,7 @@ export default function InventoryPanel({ state }: { state: GameState }) {
         if (sort === "value") return y.value - x.value;
         return x.name.localeCompare(y.name);
       });
-  }, [state, filter, sort, query]);
+  })();
 
   const used = inventoryUsed(state);
 

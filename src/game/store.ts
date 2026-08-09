@@ -76,6 +76,12 @@ class GameStore {
         if (parsed?.character?.name && parsed.version === SAVE_VERSION) {
           this.state = parsed;
           if (!this.state.combat?.active) this.state.combat = null;
+          if (this.state.lastCombat === undefined) this.state.lastCombat = null;
+          if (this.state.amity === undefined) this.state.amity = {};
+          if (this.state.amityVisits === undefined) this.state.amityVisits = {};
+          if (this.state.pendingUniqueQuest === undefined) this.state.pendingUniqueQuest = null;
+          if (this.state.settings.autoHunt === undefined) this.state.settings.autoHunt = false;
+          if (this.state.stats.autoHuntKillCount === undefined) this.state.stats.autoHuntKillCount = 0;
           clampVitals(this.state);
           this.idle = computeIdle(this.state);
           this.state.lastSeen = Date.now();
