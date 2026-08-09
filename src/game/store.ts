@@ -85,8 +85,14 @@ class GameStore {
           if (this.state.pendingUniqueQuest === undefined) this.state.pendingUniqueQuest = null;
           if (this.state.settings.autoHunt === undefined) this.state.settings.autoHunt = false;
           if (this.state.stats.autoHuntKillCount === undefined) this.state.stats.autoHuntKillCount = 0;
-          if (!this.state.character.appearance) {
-            this.state.character.appearance = CLASS_DEFAULT_APPEARANCE[this.state.character.classId];
+          const appRaw = this.state.character.appearance as unknown as Record<string, unknown> | undefined;
+          if (!appRaw || !("dress" in (appRaw as object)) || !("face" in (appRaw as object)) || !("weapon" in (appRaw as object))) {
+            // Old schema (gender/body/hair/etc). Map outfit->dress if present.
+            const old = appRaw as Record<string, string> | undefined;
+            const mappedDress = (old?.outfit as Appearance["dress"]) ?? (old?.dress as Appearance["dress"]) ?? CLASS_DEFAULT_APPEARANCE[this.state.character.classId].dress;
+            const mappedFace = (old?.face as Appearance["face"]) ?? CLASS_DEFAULT_APPEARANCE[this.state.character.classId].face;
+            const mappedWeapon = (old?.weapon as Appearance["weapon"]) ?? CLASS_DEFAULT_APPEARANCE[this.state.character.classId].weapon;
+            this.state.character.appearance = { face: mappedFace, dress: mappedDress, weapon: mappedWeapon };
           }
           this.state.version = SAVE_VERSION;
           clampVitals(this.state);

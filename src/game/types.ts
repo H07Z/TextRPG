@@ -490,16 +490,11 @@ export interface Settings {
   autoHunt: boolean;
 }
 
+/** Simplified to face / dress / weapon so all portraits stay the same manageable size as NPCs. */
 export interface Appearance {
-  gender: "male" | "female";
-  body: "slim" | "average" | "muscular";
   face: "young" | "mature" | "scarred" | "noble" | "fierce" | "calm";
-  hair: "short" | "long" | "ponytail" | "braided" | "spiky" | "bald";
-  hairColor: "black" | "brown" | "white" | "silver" | "red" | "blue";
-  skin: "light" | "tan" | "dark";
-  eyes: "normal" | "sharp" | "glowing" | "heterochromatic";
-  accessory: "none" | "eyepatch" | "mask" | "earrings" | "necklace" | "hood";
-  outfit: "traveler" | "knight" | "mage" | "assassin" | "noble" | "adventurer";
+  dress: "traveler" | "knight" | "mage" | "assassin" | "noble" | "adventurer";
+  weapon: "sword" | "bow" | "staff" | "dagger" | "axe" | "spear";
 }
 
 export interface CharacterState {

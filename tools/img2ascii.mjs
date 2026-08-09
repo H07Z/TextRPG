@@ -12,8 +12,9 @@
 import sharp from "sharp";
 
 // Dark background UI: bright pixel => dense glyph. Index 0 = empty.
-const RAMP = " .`':,-~+=*ceoCO0QW#%@MB8&";
-// Directional glyphs painted over detected edges to sharpen contours.
+// Default = detailed noisy ramp; override with --ramp for cleaner line-art.
+const DEFAULT_RAMP = " .`':,-~+=*ceoCO0QW#%@MB8&";
+const CLEAN_RAMP = " .:-=+*#%@";
 const EDGE_GLYPHS = { h: "-", v: "|", d1: "/", d2: "\\" };
 
 function arg(name, dflt) {
@@ -28,6 +29,7 @@ export async function imageToAscii(file, opts = {}) {
   const edgeAmt = Number(opts.edges ?? 0.35); // 0 disables edge pass
   const grid = opts.grid ?? null;             // e.g. "2x2"
   const cell = opts.cell ?? null;             // e.g. "0,1" (row,col)
+  const RAMP = opts.ramp ?? DEFAULT_RAMP;
 
   let img = sharp(file).removeAlpha();
   const meta = await img.metadata();
@@ -124,7 +126,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const out = await imageToAscii(file, {
     cols: arg("cols", 70), rows: arg("rows"), gamma: arg("gamma", 1.0),
     floor: arg("floor", 0.08), edges: arg("edges", 0.35),
-    grid: arg("grid"), cell: arg("cell"),
+    grid: arg("grid"), cell: arg("cell"), ramp: arg("ramp") ?? undefined,
   });
   console.log(out.join("\n"));
 }

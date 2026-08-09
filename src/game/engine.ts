@@ -8,7 +8,7 @@ import { REGION_TIER } from "@/data/loot";
 import { QUESTS_ALL } from "@/data/quests";
 import { computeStats, enhanceCost, enhanceMultiplier, enhanceSuccessChance } from "./formulas";
 import { rollLootTable, announceLoot } from "./loot";
-import { startCombat, continueDungeon, playerAct } from "./combat";
+import { startCombat, continueDungeon, playerAct, endCombat } from "./combat";
 import {
   addItem, clampVitals, countItem, evaluateAchievements, findOwned, fullHeal, gainExp, gainGold, isEquipped,
   notify, progressQuests, pushLog, removeItem, spendGold, syncCollectObjectives,
@@ -713,11 +713,20 @@ export function resolveCombatAI(state: GameState): "victory" | "defeat" | "stall
  *  first frame and loses health visibly turn by turn.
  */
 export function autoHuntStep(state: GameState): { action: string } {
-  if (state.combat?.active) {
-    const r = autoHuntCombatTick(state);
-    if (r === "victory") return { action: "won" };
-    if (r === "defeat") return { action: "died" };
-    return { action: r === "continue" ? "fighting" : "stalled" };
+  const cur = state.combat;
+
+  if (cur) {
+    if (cur.active) {
+      const r = autoHuntCombatTick(state);
+      if (r === "victory") return { action: "won" };
+      if (r === "defeat") return { action: "died" };
+      return { action: r === "continue" ? "fighting" : "stalled" };
+    }
+    // Finished battle still lingering (victory/defeat/fled) — clear it so we
+    // can move on. This prevents the new-combat-overwritten-by-old-timeout bug
+    // and makes the monster portrait not stick at 0 HP.
+    endCombat(state);
+    return { action: "cleared finished battle" };
   }
 
   const region = REGION_MAP[state.world.currentRegion];

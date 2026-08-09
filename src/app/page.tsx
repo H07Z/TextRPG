@@ -120,13 +120,16 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combatActive, combatResult]);
 
-  // Auto-hunt: while enabled (level 20+) run a step every ~2s.
+  // Auto-hunt: while enabled (level 20+) ticks every 750ms with a visible
+  // back-and-forth rhythm. Combat HP bars update each tick; no instant kill.
   useEffect(() => {
     if (!state.settings.autoHunt) return;
     if (state.character.level < AUTO_HUNT_LEVEL) return;
+    // Do one step immediately so the user sees instant feedback, then keep ticking.
+    store.act((s) => autoHuntStep(s));
     const timer = setInterval(() => {
       store.act((s) => autoHuntStep(s));
-    }, 1500);
+    }, 750);
     return () => clearInterval(timer);
   }, [state.settings.autoHunt, state.character.level]);
 
@@ -268,13 +271,13 @@ function AutoHuntView({ state }: { state: GameState }) {
         <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr]">
           {/* player */}
           <div className="text-center">
-            <CharacterPortrait appearance={state.character.appearance} scale={1.1} />
+            <div className="mx-auto max-w-[320px] overflow-x-auto">
+              <CharacterPortrait appearance={state.character.appearance} scale={0.9} />
+            </div>
             <div className="font-display mt-1 text-[1rem] text-[var(--gold-soft)]">{state.character.name}</div>
             <div className="mt-2 space-y-1 px-2">
               <Bar value={state.character.hp} max={stats.hp} kind="hp" height={7} />
-              <div className="mono text-[0.62rem] text-[var(--ink-faint)]">
-                HP {fmt(state.character.hp)} / {fmt(stats.hp)}
-              </div>
+              <div className="mono text-[0.62rem] text-[var(--ink-faint)]">HP {fmt(state.character.hp)} / {fmt(stats.hp)}</div>
               <Bar value={state.character.mp} max={stats.mp} kind="mp" height={7} />
             </div>
           </div>
@@ -291,14 +294,14 @@ function AutoHuntView({ state }: { state: GameState }) {
           <div className="text-center">
             {monster ? (
               <>
-                <MonsterPortrait family={monster.family} rank={monster.rank} scale={1.05} />
+                <div className="mx-auto max-w-[320px] overflow-x-auto">
+                  <MonsterPortrait family={monster.family} rank={monster.rank} scale={0.85} />
+                </div>
                 <div className="font-display mt-1 text-[0.95rem] text-[var(--ink)]">{monster.name}</div>
                 {c && (
                   <div className="mt-2 space-y-1 px-2">
                     <Bar value={c.enemyHp} max={c.enemyMaxHp} kind="enemy" height={7} />
-                    <div className="mono text-[0.62rem] text-[var(--ink-faint)]">
-                      {fmt(c.enemyHp)} / {fmt(c.enemyMaxHp)}
-                    </div>
+                    <div className="mono text-[0.62rem] text-[var(--ink-faint)]">{fmt(c.enemyHp)} / {fmt(c.enemyMaxHp)}</div>
                   </div>
                 )}
               </>
@@ -308,18 +311,25 @@ function AutoHuntView({ state }: { state: GameState }) {
           </div>
         </div>
 
+        {/* Live combat log — so you see attack / defend / skill back-and-forth */}
+        {c && (
+          <>
+            <div className="gold-rule my-3" />
+            <div className="scroll-area mono max-h-[160px] space-y-0.5 px-1 text-[0.72rem] leading-relaxed">
+              {c.log.slice(-12).map((l, i) => (
+                <div key={i} className={`combat-line-${l.kind}`}>{l.text}</div>
+              ))}
+            </div>
+          </>
+        )}
+
         <div className="gold-rule my-3" />
         <div className="flex flex-wrap items-center justify-center gap-2 text-[0.72rem]">
           <Chip tone="gold">Hunting {region.name}</Chip>
           <Chip>{fmt(state.stats.autoHuntKillCount)} auto kills</Chip>
           <Chip>Lv {state.character.level}</Chip>
           {state.character.level >= AUTO_DESCEND_LEVEL && <Chip tone="good">Auto-descend ready</Chip>}
-          <button
-            className="btn btn-danger btn-sm"
-            onClick={() => store.act((s) => { s.settings.autoHunt = false; })}
-          >
-            ⏹ STOP AUTO HUNT
-          </button>
+          <button className="btn btn-danger btn-sm" onClick={() => store.act((s) => { s.settings.autoHunt = false; })}>⏹ STOP AUTO HUNT</button>
         </div>
       </ThemeCard>
 
