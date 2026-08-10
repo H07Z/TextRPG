@@ -46,17 +46,13 @@ export default function SettingsPanel({ state }: { state: GameState }) {
           <Toggle label="Sound cues" hint="Short tones on level up, loot and boss phases." value={state.settings.sound} onChange={(v) => setSetting("sound", v)} />
           <Toggle label="Compact activity log" hint="Shows fewer lines in the bottom log." value={state.settings.compactLog} onChange={(v) => setSetting("compactLog", v)} />
           <Toggle label="Tutorial hints" hint="Shows the next-step guidance card." value={state.settings.showTutorial} onChange={(v) => setSetting("showTutorial", v)} />
-          <button className="panel-inset flex items-center justify-between gap-3 p-3 text-left" onClick={() => { store.act((s) => { s.settings.autoHunt = !s.settings.autoHunt; }); setMsg(store.state?.settings.autoHunt ? "Auto Hunt ON — exploring automatically." : "Auto Hunt OFF."); }} aria-pressed={state.settings.autoHunt}>
-            <span>
-              <span className="block text-[0.8rem] text-[var(--ink)]">Auto Hunt</span>
-              <span className="block text-[0.68rem] text-[var(--ink-faint)]">
-                {state.character.level < 20 ? "Unlocks at level 20." : "Explores and fights automatically. Stops on death."}
-              </span>
-            </span>
-            <span className="relative h-5 w-10 rounded-full transition-colors" style={{ background: state.settings.autoHunt ? "linear-gradient(90deg,#b0801f,#e0b45e)" : "rgba(255,255,255,0.1)" }}>
-              <span className="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all" style={{ left: state.settings.autoHunt ? 22 : 2 }} />
-            </span>
-          </button>
+          <Toggle
+            label="Auto Hunt"
+            hint={state.character.level < 20 ? `Locked — reach level 20 to unlock. You are level ${state.character.level}.` : "Explores and fights automatically. Stops on death."}
+            value={state.settings.autoHunt}
+            disabled={state.character.level < 20}
+            onChange={(v) => { setSetting("autoHunt", v); setMsg(v ? "Auto Hunt ON — exploring automatically." : "Auto Hunt OFF."); }}
+          />
           <div className="panel-inset p-3">
             <div className="text-[0.8rem] text-[var(--ink)]">Combat speed</div>
             <div className="mt-2 flex gap-1">
@@ -145,18 +141,25 @@ export default function SettingsPanel({ state }: { state: GameState }) {
   );
 }
 
-function Toggle({ label, hint, value, onChange }: { label: string; hint: string; value: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ label, hint, value, onChange, disabled = false }: {
+  label: string; hint: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean;
+}) {
   return (
-    <button className="panel-inset flex items-center justify-between gap-3 p-3 text-left" onClick={() => onChange(!value)} aria-pressed={value}>
+    <button
+      className="panel-inset flex items-center justify-between gap-3 p-3 text-left"
+      onClick={() => !disabled && onChange(!value)}
+      aria-pressed={value}
+      style={disabled ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
+    >
       <span>
         <span className="block text-[0.8rem] text-[var(--ink)]">{label}</span>
         <span className="block text-[0.68rem] text-[var(--ink-faint)]">{hint}</span>
       </span>
       <span
         className="relative h-5 w-10 rounded-full transition-colors"
-        style={{ background: value ? "linear-gradient(90deg,#b0801f,#e0b45e)" : "rgba(255,255,255,0.1)" }}
+        style={{ background: value && !disabled ? "linear-gradient(90deg,#b0801f,#e0b45e)" : "rgba(255,255,255,0.1)" }}
       >
-        <span className="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all" style={{ left: value ? 22 : 2 }} />
+        <span className="absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all" style={{ left: value && !disabled ? 22 : 2 }} />
       </span>
     </button>
   );

@@ -729,6 +729,15 @@ export function autoHuntStep(state: GameState): { action: string } {
     return { action: "cleared finished battle" };
   }
 
+  // At level 30+, auto-hunt periodically enters the Everdark Rift (~20% of idle ticks).
+  if (state.character.level >= AUTO_DESCEND_LEVEL && Math.random() < 0.20) {
+    const riftResult = startRift(state, (state.world.riftBest || 0) + 1);
+    if (riftResult.ok && state.combat) {
+      state.combat.autoHunted = true;
+      return { action: `entering rift fold ${state.combat.rift?.wave ?? 1}` };
+    }
+  }
+
   const region = REGION_MAP[state.world.currentRegion];
   const loc = region.locations[Math.floor(Math.random() * region.locations.length)];
   const outcome = explore(state, loc.id);

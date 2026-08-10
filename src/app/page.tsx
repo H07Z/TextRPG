@@ -120,16 +120,15 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combatActive, combatResult]);
 
-  // Auto-hunt: while enabled (level 20+) ticks every 750ms with a visible
-  // back-and-forth rhythm. Combat HP bars update each tick; no instant kill.
+  // Auto-hunt: 1-second delay between each action so the player can follow
+  // the back-and-forth (attack → enemy counter → skill → defend …).
   useEffect(() => {
     if (!state.settings.autoHunt) return;
     if (state.character.level < AUTO_HUNT_LEVEL) return;
-    // Do one step immediately so the user sees instant feedback, then keep ticking.
     store.act((s) => autoHuntStep(s));
     const timer = setInterval(() => {
       store.act((s) => autoHuntStep(s));
-    }, 750);
+    }, 1000);
     return () => clearInterval(timer);
   }, [state.settings.autoHunt, state.character.level]);
 
@@ -254,84 +253,118 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
   );
 }
 
-/* ------------------------------------------------------------------ auto-hunt view
- * While auto-hunt runs the interface collapses to just the two things worth
- * watching: your character and the activity log. Everything else is noise
- * when you aren't the one pressing the buttons.
- */
+/* Region-themed backgrounds so the auto-hunt scene matches the current map. */
+const REGION_THEME: Record<string, { sky: string; ground: string; groundBorder: string; accent: string }> = {
+  eldermere:   { sky: "linear-gradient(180deg,#080b14,#0e1424 40%,#151c30 70%,#1a2238)",     ground: "rgba(217,164,65,0.08)",  groundBorder: "rgba(217,164,65,0.08)",  accent: "#d9a441" },
+  whisperbark: { sky: "linear-gradient(180deg,#060d08,#0c1a10 40%,#12261a 70%,#1a3024)",     ground: "rgba(74,222,128,0.08)",   groundBorder: "rgba(74,222,128,0.08)",  accent: "#4ade80" },
+  cairnfall:   { sky: "linear-gradient(180deg,#0a090e,#141220 40%,#1c1a2e 70%,#24203a)",     ground: "rgba(160,140,200,0.07)",  groundBorder: "rgba(160,140,200,0.08)", accent: "#c4b5fd" },
+  skyfang:     { sky: "linear-gradient(180deg,#080c14,#0e1828 40%,#162438 70%,#1e3048)",     ground: "rgba(147,197,253,0.07)",  groundBorder: "rgba(147,197,253,0.08)", accent: "#93c5fd" },
+  sunsear:     { sky: "linear-gradient(180deg,#120e06,#221808 40%,#302210 70%,#3a2c14)",     ground: "rgba(251,191,36,0.1)",    groundBorder: "rgba(251,191,36,0.1)",   accent: "#fbbf24" },
+  mirebloom:   { sky: "linear-gradient(180deg,#060a06,#0c160c 40%,#142014 70%,#1a2a1a)",     ground: "rgba(34,197,94,0.06)",    groundBorder: "rgba(34,197,94,0.06)",   accent: "#22c55e" },
+  rendfields:  { sky: "linear-gradient(180deg,#0a0808,#181210 40%,#241c18 70%,#302420)",     ground: "rgba(239,91,107,0.06)",   groundBorder: "rgba(239,91,107,0.06)",  accent: "#ef5b6b" },
+  deepworks:   { sky: "linear-gradient(180deg,#08080c,#101018 40%,#181824 70%,#20202e)",     ground: "rgba(251,113,133,0.06)",  groundBorder: "rgba(251,113,133,0.06)", accent: "#fb7185" },
+  cinderclaw:  { sky: "linear-gradient(180deg,#100806,#201008 40%,#30180c 70%,#3a2010)",     ground: "rgba(251,191,36,0.08)",   groundBorder: "rgba(251,191,36,0.06)",  accent: "#f97316" },
+  nullspire:   { sky: "linear-gradient(180deg,#04040a,#080814 40%,#0c0c20 70%,#10102a)",     ground: "rgba(124,92,255,0.06)",   groundBorder: "rgba(124,92,255,0.06)",  accent: "#7c5cff" },
+};
+
+const DEFAULT_THEME = REGION_THEME.eldermere;
+
+/* ------------------------------------------------------------------ auto-hunt view */
 function AutoHuntView({ state }: { state: GameState }) {
   const region = REGION_MAP[state.world.currentRegion];
   const stats = computeStats(state).total;
   const c = state.combat ?? state.lastCombat;
   const monster = c ? MONSTER_MAP[c.monsterId] : null;
+  const theme = REGION_THEME[region.id] ?? DEFAULT_THEME;
 
   return (
     <div className="space-y-4">
-      <ThemeCard theme="gold" pop>
-        <div className="grid gap-4 md:grid-cols-[1fr_auto_1fr]">
-          {/* player */}
-          <div className="text-center">
-            <div className="mx-auto max-w-[320px] overflow-x-auto">
-              <CharacterPortrait appearance={state.character.appearance} scale={0.9} />
-            </div>
-            <div className="font-display mt-1 text-[1rem] text-[var(--gold-soft)]">{state.character.name}</div>
-            <div className="mt-2 space-y-1 px-2">
-              <Bar value={state.character.hp} max={stats.hp} kind="hp" height={7} />
-              <div className="mono text-[0.62rem] text-[var(--ink-faint)]">HP {fmt(state.character.hp)} / {fmt(stats.hp)}</div>
-              <Bar value={state.character.mp} max={stats.mp} kind="mp" height={7} />
+      {/* Battle scene — region-themed landscape, player left, monster right, aligned on baseline */}
+      <div
+        className="relative overflow-hidden rounded-xl"
+        style={{
+          background: theme.sky,
+          border: `1px solid ${theme.accent}22`,
+          boxShadow: `inset 0 -40px 60px rgba(0,0,0,0.4), 0 12px 32px rgba(0,0,0,0.5), 0 0 80px -20px ${theme.accent}18`,
+        }}
+      >
+        {/* Horizon line / ground plane — tinted to region */}
+        <div
+          className="absolute bottom-0 left-0 right-0"
+          style={{
+            height: "35%",
+            background: `linear-gradient(180deg, transparent, ${theme.ground} 40%, ${theme.ground})`,
+            borderTop: `1px solid ${theme.groundBorder}`,
+          }}
+        />
+        {/* Stars / particles */}
+        <div className="absolute inset-0 overflow-hidden opacity-30" style={{ background: "radial-gradient(1px 1px at 15% 20%, #fff 50%, transparent), radial-gradient(1px 1px at 45% 12%, #fff 50%, transparent), radial-gradient(1px 1px at 72% 8%, #fff 50%, transparent), radial-gradient(1px 1px at 88% 25%, #fff 50%, transparent), radial-gradient(1px 1px at 30% 5%, #fff 50%, transparent), radial-gradient(1px 1px at 60% 18%, #fff 50%, transparent)" }} />
+
+        <div className="relative z-10 flex items-end justify-between gap-3 px-4 pb-6 pt-6 sm:px-8 md:px-12">
+          {/* Player — aligned to bottom */}
+          <div className="flex flex-col items-center" style={{ minWidth: "180px" }}>
+            <CharacterPortrait appearance={state.character.appearance} scale={0.85} caption={false} />
+            <div className="mt-2 w-full max-w-[180px] space-y-1">
+              <Bar value={state.character.hp} max={stats.hp} kind="hp" height={6} />
+              <Bar value={state.character.mp} max={stats.mp} kind="mp" height={4} />
             </div>
           </div>
 
-          <div className="hidden items-center justify-center md:flex">
-            <div className="mono text-center text-[0.7rem] leading-relaxed text-[var(--ink-faint)]">
-              <div className="text-[var(--gold-soft)]">⚡</div>
-              <div>AUTO</div>
-              <div>HUNT</div>
-            </div>
+          {/* VS divider */}
+          <div className="flex flex-col items-center gap-1 pb-8 opacity-70">
+            <span className="text-[1.1rem] text-[var(--gold-soft)]">⚡</span>
+            <span className="mono text-[0.6rem] uppercase tracking-[0.25em] text-[var(--ink-faint)]">vs</span>
           </div>
 
-          {/* current quarry */}
-          <div className="text-center">
+          {/* Monster — aligned to same bottom baseline */}
+          <div className="flex flex-col items-center" style={{ minWidth: "180px" }}>
             {monster ? (
               <>
-                <div className="mx-auto max-w-[320px] overflow-x-auto">
-                  <MonsterPortrait family={monster.family} rank={monster.rank} scale={0.85} />
+                <MonsterPortrait family={monster.family} rank={monster.rank} scale={0.85} />
+                <div className="mt-2 w-full max-w-[180px] space-y-1">
+                  <Bar value={c?.enemyHp ?? 0} max={c?.enemyMaxHp ?? 1} kind="enemy" height={6} />
                 </div>
-                <div className="font-display mt-1 text-[0.95rem] text-[var(--ink)]">{monster.name}</div>
-                {c && (
-                  <div className="mt-2 space-y-1 px-2">
-                    <Bar value={c.enemyHp} max={c.enemyMaxHp} kind="enemy" height={7} />
-                    <div className="mono text-[0.62rem] text-[var(--ink-faint)]">{fmt(c.enemyHp)} / {fmt(c.enemyMaxHp)}</div>
-                  </div>
-                )}
               </>
             ) : (
-              <div className="mono py-8 text-[0.75rem] text-[var(--ink-faint)]">Searching for quarry…</div>
+              <div className="mono py-8 text-[0.68rem] text-[var(--ink-faint)]">Searching…</div>
             )}
           </div>
         </div>
 
-        {/* Live combat log — so you see attack / defend / skill back-and-forth */}
-        {c && (
-          <>
-            <div className="gold-rule my-3" />
-            <div className="scroll-area mono max-h-[160px] space-y-0.5 px-1 text-[0.72rem] leading-relaxed">
-              {c.log.slice(-12).map((l, i) => (
-                <div key={i} className={`combat-line-${l.kind}`}>{l.text}</div>
-              ))}
-            </div>
-          </>
-        )}
-
-        <div className="gold-rule my-3" />
-        <div className="flex flex-wrap items-center justify-center gap-2 text-[0.72rem]">
-          <Chip tone="gold">Hunting {region.name}</Chip>
-          <Chip>{fmt(state.stats.autoHuntKillCount)} auto kills</Chip>
-          <Chip>Lv {state.character.level}</Chip>
-          {state.character.level >= AUTO_DESCEND_LEVEL && <Chip tone="good">Auto-descend ready</Chip>}
-          <button className="btn btn-danger btn-sm" onClick={() => store.act((s) => { s.settings.autoHunt = false; })}>⏹ STOP AUTO HUNT</button>
+        {/* Name plates below the scene, inside the card */}
+        <div className="relative z-10 flex items-start justify-between gap-3 px-4 pb-4 sm:px-8 md:px-12">
+          <div className="text-center" style={{ minWidth: "180px" }}>
+            <div className="font-display text-[1.05rem] text-[var(--gold-soft)]">{state.character.name}</div>
+            <div className="mono text-[0.58rem] text-[var(--ink-faint)]">HP {fmt(state.character.hp)} / {fmt(stats.hp)}</div>
+          </div>
+          <div />
+          <div className="text-center" style={{ minWidth: "180px" }}>
+            <div className="font-display text-[0.95rem] text-[var(--ink)]">{monster?.name ?? "—"}</div>
+            {c && <div className="mono text-[0.58rem] text-[var(--ink-faint)]">{fmt(c.enemyHp)} / {fmt(c.enemyMaxHp)}</div>}
+          </div>
         </div>
-      </ThemeCard>
+      </div>
+
+      {/* Combat log */}
+      {c && (
+        <Panel title="Battle Log">
+          <div className="scroll-area mono max-h-[180px] space-y-0.5 pr-1 text-[0.75rem] leading-relaxed">
+            {c.log.slice(-14).map((l, i) => (
+              <div key={i} className={`combat-line-${l.kind}`}>{l.text}</div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {/* Status bar */}
+      <div className="panel flex flex-wrap items-center justify-center gap-2 px-4 py-3 text-[0.72rem]"
+           style={{ borderColor: `${theme.accent}33` }}>
+        <Chip tone="gold">⚡ Hunting {region.name}</Chip>
+        <Chip>{fmt(state.stats.autoHuntKillCount)} auto kills</Chip>
+        <Chip>Lv {state.character.level}</Chip>
+        {state.character.level >= AUTO_DESCEND_LEVEL && <Chip tone="good">Auto-descend</Chip>}
+        <button className="btn btn-danger btn-sm" onClick={() => store.act((s) => { s.settings.autoHunt = false; })}>⏹ STOP</button>
+      </div>
 
       <ActivityLog state={state} />
     </div>
