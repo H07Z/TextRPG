@@ -722,6 +722,10 @@ export function autoHuntStep(state: GameState): { action: string } {
       if (r === "defeat") return { action: "died" };
       return { action: r === "continue" ? "fighting" : "stalled" };
     }
+    // A rift victory can chain straight into the next fold before we clear it.
+    if (autoDescendRift(state)) {
+      return { action: `descended to rift fold ${state.combat?.rift?.wave ?? "?"}` };
+    }
     // Finished battle still lingering (victory/defeat/fled) — clear it so we
     // can move on. This prevents the new-combat-overwritten-by-old-timeout bug
     // and makes the monster portrait not stick at 0 HP.
@@ -729,12 +733,13 @@ export function autoHuntStep(state: GameState): { action: string } {
     return { action: "cleared finished battle" };
   }
 
-  // At level 30+, auto-hunt periodically enters the Everdark Rift (~20% of idle ticks).
-  if (state.character.level >= AUTO_DESCEND_LEVEL && Math.random() < 0.20) {
-    const riftResult = startRift(state, (state.world.riftBest || 0) + 1);
-    if (riftResult.ok && state.combat) {
-      state.combat.autoHunted = true;
-      return { action: `entering rift fold ${state.combat.rift?.wave ?? 1}` };
+  // With auto-descend on, auto-hunt runs the Everdark Rift instead of the
+  // open region — that is what the feature is for.
+  if (autoDescendEnabled(state)) {
+    const r = startRift(state, 1);
+    if (r.ok) {
+      if (state.combat) state.combat.autoHunted = true;
+      return { action: "entered the Everdark Rift" };
     }
   }
 
@@ -762,14 +767,19 @@ export function autoHuntStep(state: GameState): { action: string } {
 }
 
 /** Call after a rift victory — auto-descends when unlocked and enabled. */
+/** True when the player has unlocked auto-descend and switched it on. */
+export function autoDescendEnabled(state: GameState): boolean {
+  return Boolean(state.settings.autoDescend) && state.character.level >= AUTO_DESCEND_LEVEL;
+}
+
 export function autoDescendRift(state: GameState): boolean {
-  if (!state.settings.autoHunt) return false;
-  if (state.character.level < AUTO_DESCEND_LEVEL) return false;
+  if (!autoDescendEnabled(state)) return false;
   const c = state.combat;
   if (!c?.rift || c.active || c.result !== "victory") return false;
-  startRift(state, (c.rift?.wave ?? 1) + 1);
+  const next = (c.rift?.wave ?? 1) + 1;
+  startRift(state, next);
   if (state.combat) state.combat.autoHunted = true;
-  pushLog(state, `Auto-descend: entering rift fold ${c.rift.wave + 1}.`, "system");
+  pushLog(state, `Auto-descend: entering rift fold ${next}.`, "system");
   return true;
 }
 

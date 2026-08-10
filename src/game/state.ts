@@ -103,7 +103,7 @@ export function createGame(
     },
     log: [],
     settings: {
-      reduceMotion: false, sound: true, combatSpeed: "normal", compactLog: false, autoSell: false, showTutorial: true, autoHunt: false,
+      reduceMotion: false, sound: true, combatSpeed: "normal", compactLog: false, autoSell: false, showTutorial: true, autoHunt: false, autoDescend: false,
     },
     tutorialStep: 0,
     lastSeen: Date.now(),

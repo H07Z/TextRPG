@@ -488,6 +488,7 @@ export interface Settings {
   autoSell: boolean;
   showTutorial: boolean;
   autoHunt: boolean;
+  autoDescend: boolean;
 }
 
 /** Pure avatar pick — no part customization. Same clean style/size as NPCs. */

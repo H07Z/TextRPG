@@ -84,6 +84,7 @@ class GameStore {
           if (this.state.amityVisits === undefined) this.state.amityVisits = {};
           if (this.state.pendingUniqueQuest === undefined) this.state.pendingUniqueQuest = null;
           if (this.state.settings.autoHunt === undefined) this.state.settings.autoHunt = false;
+          if (this.state.settings.autoDescend === undefined) this.state.settings.autoDescend = false;
           if (this.state.stats.autoHuntKillCount === undefined) this.state.stats.autoHuntKillCount = 0;
           const appRaw = this.state.character.appearance as unknown as Record<string, unknown> | undefined;
           if (!appRaw || typeof appRaw.avatarId !== "string") {

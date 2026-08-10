@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { store, useGame } from "@/game/store";
-import { autoDescendRift, autoHuntStep, claimIdle, explore, AUTO_HUNT_LEVEL, AUTO_DESCEND_LEVEL } from "@/game/engine";
+import { autoDescendRift, autoDescendEnabled, autoHuntStep, claimIdle, explore, AUTO_HUNT_LEVEL, AUTO_DESCEND_LEVEL } from "@/game/engine";
 import { endCombat, hasContinuation } from "@/game/combat";
 import { combatPower, computeStats, expPercent, expToLevel, fmt } from "@/game/formulas";
 import { CLASS_MAP } from "@/data/classes";
 import { REGION_MAP } from "@/data/regions";
 import { MONSTER_MAP } from "@/data/monsters";
+import { sceneFor } from "@/data/scenery";
 import { QUEST_MAP } from "@/data/quests";
 import { TITLE_MAP } from "@/data/achievements";
 import type { GameState, LogEntry } from "@/game/types";
@@ -103,7 +104,7 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
     const c = store.state?.combat;
     if (!c || c.active) return;
     if (hasContinuation(c)) {
-      if (c.rift && store.state?.settings.autoHunt && store.state.character.level >= AUTO_DESCEND_LEVEL) {
+      if (c.rift && store.state && autoDescendEnabled(store.state)) {
         store.act((s) => autoDescendRift(s));
         return;
       }
@@ -253,52 +254,51 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
   );
 }
 
-/* Region-themed backgrounds so the auto-hunt scene matches the current map. */
-const REGION_THEME: Record<string, { sky: string; ground: string; groundBorder: string; accent: string }> = {
-  eldermere:   { sky: "linear-gradient(180deg,#080b14,#0e1424 40%,#151c30 70%,#1a2238)",     ground: "rgba(217,164,65,0.08)",  groundBorder: "rgba(217,164,65,0.08)",  accent: "#d9a441" },
-  whisperbark: { sky: "linear-gradient(180deg,#060d08,#0c1a10 40%,#12261a 70%,#1a3024)",     ground: "rgba(74,222,128,0.08)",   groundBorder: "rgba(74,222,128,0.08)",  accent: "#4ade80" },
-  cairnfall:   { sky: "linear-gradient(180deg,#0a090e,#141220 40%,#1c1a2e 70%,#24203a)",     ground: "rgba(160,140,200,0.07)",  groundBorder: "rgba(160,140,200,0.08)", accent: "#c4b5fd" },
-  skyfang:     { sky: "linear-gradient(180deg,#080c14,#0e1828 40%,#162438 70%,#1e3048)",     ground: "rgba(147,197,253,0.07)",  groundBorder: "rgba(147,197,253,0.08)", accent: "#93c5fd" },
-  sunsear:     { sky: "linear-gradient(180deg,#120e06,#221808 40%,#302210 70%,#3a2c14)",     ground: "rgba(251,191,36,0.1)",    groundBorder: "rgba(251,191,36,0.1)",   accent: "#fbbf24" },
-  mirebloom:   { sky: "linear-gradient(180deg,#060a06,#0c160c 40%,#142014 70%,#1a2a1a)",     ground: "rgba(34,197,94,0.06)",    groundBorder: "rgba(34,197,94,0.06)",   accent: "#22c55e" },
-  rendfields:  { sky: "linear-gradient(180deg,#0a0808,#181210 40%,#241c18 70%,#302420)",     ground: "rgba(239,91,107,0.06)",   groundBorder: "rgba(239,91,107,0.06)",  accent: "#ef5b6b" },
-  deepworks:   { sky: "linear-gradient(180deg,#08080c,#101018 40%,#181824 70%,#20202e)",     ground: "rgba(251,113,133,0.06)",  groundBorder: "rgba(251,113,133,0.06)", accent: "#fb7185" },
-  cinderclaw:  { sky: "linear-gradient(180deg,#100806,#201008 40%,#30180c 70%,#3a2010)",     ground: "rgba(251,191,36,0.08)",   groundBorder: "rgba(251,191,36,0.06)",  accent: "#f97316" },
-  nullspire:   { sky: "linear-gradient(180deg,#04040a,#080814 40%,#0c0c20 70%,#10102a)",     ground: "rgba(124,92,255,0.06)",   groundBorder: "rgba(124,92,255,0.06)",  accent: "#7c5cff" },
-};
-
-const DEFAULT_THEME = REGION_THEME.eldermere;
-
 /* ------------------------------------------------------------------ auto-hunt view */
 function AutoHuntView({ state }: { state: GameState }) {
   const region = REGION_MAP[state.world.currentRegion];
+  const scene = sceneFor(state.world.currentRegion);
   const stats = computeStats(state).total;
   const c = state.combat ?? state.lastCombat;
   const monster = c ? MONSTER_MAP[c.monsterId] : null;
-  const theme = REGION_THEME[region.id] ?? DEFAULT_THEME;
 
   return (
     <div className="space-y-4">
-      {/* Battle scene — region-themed landscape, player left, monster right, aligned on baseline */}
+      {/* Battle scene — backdrop matches the region the player is hunting in */}
       <div
         className="relative overflow-hidden rounded-xl"
         style={{
-          background: theme.sky,
-          border: `1px solid ${theme.accent}22`,
-          boxShadow: `inset 0 -40px 60px rgba(0,0,0,0.4), 0 12px 32px rgba(0,0,0,0.5), 0 0 80px -20px ${theme.accent}18`,
+          background: scene.sky,
+          border: "1px solid rgba(140,155,200,0.12)",
+          boxShadow: "inset 0 -40px 60px rgba(0,0,0,0.4), 0 12px 32px rgba(0,0,0,0.5)",
         }}
       >
-        {/* Horizon line / ground plane — tinted to region */}
+        {/* Ground plane / horizon, tinted to the region */}
         <div
           className="absolute bottom-0 left-0 right-0"
+          style={{ height: "35%", background: scene.ground, borderTop: `1px solid ${scene.horizon}` }}
+        />
+        {/* Ambient particles — stars, embers, snow or spores depending on region */}
+        <div
+          className="absolute inset-0 overflow-hidden"
           style={{
-            height: "35%",
-            background: `linear-gradient(180deg, transparent, ${theme.ground} 40%, ${theme.ground})`,
-            borderTop: `1px solid ${theme.groundBorder}`,
+            opacity: scene.particleOpacity,
+            background: [
+              `radial-gradient(1px 1px at 15% 20%, ${scene.particle} 50%, transparent)`,
+              `radial-gradient(1px 1px at 45% 12%, ${scene.particle} 50%, transparent)`,
+              `radial-gradient(1px 1px at 72% 8%, ${scene.particle} 50%, transparent)`,
+              `radial-gradient(1px 1px at 88% 25%, ${scene.particle} 50%, transparent)`,
+              `radial-gradient(1px 1px at 30% 5%, ${scene.particle} 50%, transparent)`,
+              `radial-gradient(1px 1px at 60% 18%, ${scene.particle} 50%, transparent)`,
+              `radial-gradient(1px 1px at 8% 38%, ${scene.particle} 50%, transparent)`,
+              `radial-gradient(1px 1px at 95% 44%, ${scene.particle} 50%, transparent)`,
+            ].join(", "),
           }}
         />
-        {/* Stars / particles */}
-        <div className="absolute inset-0 overflow-hidden opacity-30" style={{ background: "radial-gradient(1px 1px at 15% 20%, #fff 50%, transparent), radial-gradient(1px 1px at 45% 12%, #fff 50%, transparent), radial-gradient(1px 1px at 72% 8%, #fff 50%, transparent), radial-gradient(1px 1px at 88% 25%, #fff 50%, transparent), radial-gradient(1px 1px at 30% 5%, #fff 50%, transparent), radial-gradient(1px 1px at 60% 18%, #fff 50%, transparent)" }} />
+        {/* Region caption */}
+        <div className="absolute left-3 top-2 z-10 mono text-[0.55rem] uppercase tracking-[0.25em] text-[var(--ink-faint)]">
+          {region.name} · {scene.label}
+        </div>
 
         <div className="relative z-10 flex items-end justify-between gap-3 px-4 pb-6 pt-6 sm:px-8 md:px-12">
           {/* Player — aligned to bottom */}
@@ -357,12 +357,11 @@ function AutoHuntView({ state }: { state: GameState }) {
       )}
 
       {/* Status bar */}
-      <div className="panel flex flex-wrap items-center justify-center gap-2 px-4 py-3 text-[0.72rem]"
-           style={{ borderColor: `${theme.accent}33` }}>
+      <div className="panel flex flex-wrap items-center justify-center gap-2 px-4 py-3 text-[0.72rem]">
         <Chip tone="gold">⚡ Hunting {region.name}</Chip>
         <Chip>{fmt(state.stats.autoHuntKillCount)} auto kills</Chip>
         <Chip>Lv {state.character.level}</Chip>
-        {state.character.level >= AUTO_DESCEND_LEVEL && <Chip tone="good">Auto-descend</Chip>}
+        {autoDescendEnabled(state) && <Chip tone="good">⬇ Auto-descend</Chip>}
         <button className="btn btn-danger btn-sm" onClick={() => store.act((s) => { s.settings.autoHunt = false; })}>⏹ STOP</button>
       </div>
 
@@ -431,9 +430,14 @@ function HomePanel({ state, setTab, onEnterCombat }: { state: GameState; setTab:
           <p className="text-[0.82rem] leading-relaxed text-[var(--ink-dim)]">
             Auto-hunt explores your current region and fights automatically. It stops the moment you fall in battle.
             {state.character.level >= AUTO_DESCEND_LEVEL
-              ? " Auto-descend is unlocked: while hunting, the Everdark Rift descends fold after fold on its own."
+              ? " Auto-descend is unlocked — enable it in Settings to run the Everdark Rift fold after fold instead."
               : ` Auto-descend into the Everdark Rift unlocks at level ${AUTO_DESCEND_LEVEL}.`}
           </p>
+          {autoDescendEnabled(state) && (
+            <p className="mt-2 text-[0.78rem] text-[var(--teal)]">
+              ⬇ Auto-descend active — hunting the Everdark Rift.
+            </p>
+          )}
         </Panel>
       )}
 
