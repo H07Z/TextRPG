@@ -30,6 +30,10 @@ export async function imageToAscii(file, opts = {}) {
   const grid = opts.grid ?? null;             // e.g. "2x2"
   const cell = opts.cell ?? null;             // e.g. "0,1" (row,col)
   const RAMP = opts.ramp ?? DEFAULT_RAMP;
+  // Source sheets with a LIGHT background must be inverted so the figure (not
+  // the backdrop) becomes the dense glyphs. Otherwise you get a solid block
+  // with the subject carved out in negative space.
+  const invert = Boolean(opts.invert);
 
   let img = sharp(file).removeAlpha();
   const meta = await img.metadata();
@@ -66,7 +70,10 @@ export async function imageToAscii(file, opts = {}) {
 
   const W = info.width;
   const H = info.height;
-  const at = (x, y) => data[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))] / 255;
+  const at = (x, y) => {
+    const raw = data[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))] / 255;
+    return invert ? 1 - raw : raw;
+  };
 
   // Sobel edges for contour emphasis.
   const edge = new Float32Array(W * H);
@@ -93,6 +100,7 @@ export async function imageToAscii(file, opts = {}) {
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
       let v = data[i] / 255;
+      if (invert) v = 1 - v;
       v = Math.pow(v, gamma);
       if (v < floor) { line += " "; continue; }
 
@@ -127,6 +135,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     cols: arg("cols", 70), rows: arg("rows"), gamma: arg("gamma", 1.0),
     floor: arg("floor", 0.08), edges: arg("edges", 0.35),
     grid: arg("grid"), cell: arg("cell"), ramp: arg("ramp") ?? undefined,
+    invert: process.argv.includes("--invert"),
   });
   console.log(out.join("\n"));
 }

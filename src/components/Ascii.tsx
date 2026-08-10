@@ -13,9 +13,10 @@ const MONO: React.CSSProperties = {
 };
 
 /**
- * The dark navy avatar card used everywhere a character's portrait is shown —
- * character creation preview, the Character sheet, and the Auto-Hunt view.
- * Keeping this in one place guarantees they always look identical.
+ * The character's avatar, shown in the creation preview, the Character sheet
+ * and the Auto-Hunt view. Rendered with NO backdrop or border so the sprite
+ * blends straight into whatever panel it sits on. Sizing is kept so layout
+ * stays stable between avatars of different heights.
  */
 export function AvatarFrame({
   appearance, size = 220, minHeight = 190, fontSize = 0.4, className = "",
@@ -23,13 +24,8 @@ export function AvatarFrame({
   const lines = renderPortrait(appearance).map((l) => l.text);
   return (
     <div
-      className={`mx-auto flex items-center justify-center overflow-hidden rounded-md py-4 ${className}`}
-      style={{
-        width: size,
-        minHeight,
-        background: "radial-gradient(circle at 50% 40%, #1a1e35, #0a0c18)",
-        border: "1px solid rgba(217,164,65,0.25)",
-      }}
+      className={`mx-auto flex items-center justify-center py-4 ${className}`}
+      style={{ width: size, minHeight, background: "transparent" }}
     >
       <pre
         aria-label={describeAppearance(appearance)}
