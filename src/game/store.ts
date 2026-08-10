@@ -86,13 +86,15 @@ class GameStore {
           if (this.state.settings.autoHunt === undefined) this.state.settings.autoHunt = false;
           if (this.state.stats.autoHuntKillCount === undefined) this.state.stats.autoHuntKillCount = 0;
           const appRaw = this.state.character.appearance as unknown as Record<string, unknown> | undefined;
-          if (!appRaw || !("dress" in (appRaw as object)) || !("face" in (appRaw as object)) || !("weapon" in (appRaw as object))) {
-            // Old schema (gender/body/hair/etc). Map outfit->dress if present.
+          if (!appRaw || typeof appRaw.avatarId !== "string") {
+            // Migrate any older appearance schema (face/dress/weapon or gender/body/hair) to avatar pick.
             const old = appRaw as Record<string, string> | undefined;
-            const mappedDress = (old?.outfit as Appearance["dress"]) ?? (old?.dress as Appearance["dress"]) ?? CLASS_DEFAULT_APPEARANCE[this.state.character.classId].dress;
-            const mappedFace = (old?.face as Appearance["face"]) ?? CLASS_DEFAULT_APPEARANCE[this.state.character.classId].face;
-            const mappedWeapon = (old?.weapon as Appearance["weapon"]) ?? CLASS_DEFAULT_APPEARANCE[this.state.character.classId].weapon;
-            this.state.character.appearance = { face: mappedFace, dress: mappedDress, weapon: mappedWeapon };
+            const fromDress = old?.dress ?? old?.outfit;
+            const mapped =
+              (fromDress && ["traveler", "knight", "mage", "assassin", "noble", "adventurer"].includes(fromDress)
+                ? fromDress
+                : undefined) ?? CLASS_DEFAULT_APPEARANCE[this.state.character.classId].avatarId;
+            this.state.character.appearance = { avatarId: mapped };
           }
           this.state.version = SAVE_VERSION;
           clampVitals(this.state);

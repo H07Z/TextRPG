@@ -490,11 +490,9 @@ export interface Settings {
   autoHunt: boolean;
 }
 
-/** Simplified to face / dress / weapon so all portraits stay the same manageable size as NPCs. */
+/** Pure avatar pick — no part customization. Same clean style/size as NPCs. */
 export interface Appearance {
-  face: "young" | "mature" | "scarred" | "noble" | "fierce" | "calm";
-  dress: "traveler" | "knight" | "mage" | "assassin" | "noble" | "adventurer";
-  weapon: "sword" | "bow" | "staff" | "dagger" | "axe" | "spear";
+  avatarId: string;
 }
 
 export interface CharacterState {

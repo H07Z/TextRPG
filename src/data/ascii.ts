@@ -1,22 +1,45 @@
 import type { MonsterClass, NpcRole } from "@/game/types";
 import { MONSTER_ART, NPC_ART } from "./generated/ascii-art";
 
-/* ------------------------------------------------------------------ ASCII art
- * All creature and NPC portraits are produced by brightness->density
- * conversion of real artwork (tools/bake-ascii.mjs), which is how detailed
- * ASCII portraits are actually made. Nothing here is hand-typed.
- */
+/** All portraits share this canvas so character / monster / NPC look the same size. */
+export const PORTRAIT_COLS = 40;
+export const PORTRAIT_ROWS = 20;
 
-function normalise(rows: string[]): string[] {
-  const trimmed = rows.map((r) => r.replace(/\s+$/, ""));
-  const width = Math.max(1, ...trimmed.map((r) => r.length));
-  return trimmed.map((r) => {
-    const pad = Math.max(0, Math.floor((width - r.length) / 2));
-    return " ".repeat(pad) + r + " ".repeat(Math.max(0, width - r.length - pad));
+/**
+ * Fit art into a fixed COLS×ROWS canvas.
+ *
+ * IMPORTANT: each row's leading spaces encode the sprite's shape, so rows are
+ * NEVER centred individually — that warps the figure. Instead the whole block
+ * is shifted by one uniform offset, preserving relative alignment.
+ */
+export function fitCanvas(rows: string[], cols = PORTRAIT_COLS, targetRows = PORTRAIT_ROWS): string[] {
+  if (!rows.length) return Array.from({ length: targetRows }, () => " ".repeat(cols));
+
+  // Vertical fit: pad or crop to targetRows, keeping the subject centred.
+  let work = rows.map((r) => r.replace(/\s+$/, ""));
+  if (work.length > targetRows) {
+    const start = Math.floor((work.length - targetRows) / 2);
+    work = work.slice(start, start + targetRows);
+  } else if (work.length < targetRows) {
+    const padTop = Math.floor((targetRows - work.length) / 2);
+    const padBot = targetRows - work.length - padTop;
+    work = [
+      ...Array.from({ length: padTop }, () => ""),
+      ...work,
+      ...Array.from({ length: padBot }, () => ""),
+    ];
+  }
+
+  // Horizontal fit: one shared offset for the whole block.
+  const naturalWidth = Math.max(1, ...work.map((r) => r.length));
+  const offset = Math.max(0, Math.floor((cols - naturalWidth) / 2));
+  const pad = " ".repeat(offset);
+  return work.map((r) => {
+    const shifted = r.length ? pad + r : "";
+    return shifted.length > cols ? shifted.slice(0, cols) : shifted.padEnd(cols, " ");
   });
 }
 
-/** Families that have no dedicated sheet fall back to a close relative. */
 const FAMILY_ALIAS: Record<string, string> = {
   wyrm: "dragon",
   serpent: "serpent",
@@ -28,19 +51,15 @@ const FAMILY_ALIAS: Record<string, string> = {
 export function monsterArt(family: string, rank: MonsterClass): string[] {
   const key = MONSTER_ART[family] ? family : FAMILY_ALIAS[family] ?? "humanoid";
   const base = MONSTER_ART[key] ?? MONSTER_ART.humanoid ?? [];
-  const width = Math.max(1, ...base.map((r) => r.length));
-
+  let framed = base;
   if (rank === "boss" || rank === "world") {
-    const bar = "=".repeat(width);
-    const crown = rank === "world" ? "*  \\  |  /  *" : "\\   WWW   /";
-    return normalise([crown, bar, ...base, bar]);
+    framed = [rank === "world" ? "*  \\ | /  *" : "\\   WWW   /", ...base, "=".repeat(20)];
+  } else if (rank === "elite" || rank === "champion" || rank === "rare") {
+    framed = ["*  *  *  *", ...base];
   }
-  if (rank === "elite" || rank === "champion" || rank === "rare") {
-    return normalise(["*   *   *   *", ...base]);
-  }
-  return normalise(base);
+  return fitCanvas(framed);
 }
 
 export function npcArt(role: NpcRole): string[] {
-  return normalise(NPC_ART[role] ?? NPC_ART.story ?? []);
+  return fitCanvas(NPC_ART[role] ?? NPC_ART.story ?? []);
 }

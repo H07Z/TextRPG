@@ -1,121 +1,100 @@
 import type { Appearance, ClassId } from "@/game/types";
-import { CHARACTER_ART, WEAPON_ART } from "./generated/ascii-art";
+import { AVATAR_ART } from "./generated/ascii-art";
 
-/* ------------------------------------------------------------------ options
- * User requested: face + dress + weapon only, same manageable dimension as NPC.
- * Each axis is 6 options.
+/* ------------------------------------------------------------------ Avatar gallery
+ * No part customization — just pick a raw full-body avatar, same clean style
+ * and dimensions as NPCs (~40×20, clean ramp). Randomize is available.
  */
 
-export interface AppearanceOption<T extends string> {
-  id: T;
+export interface AvatarOption {
+  id: string;
   label: string;
+  /** Optional class affinity — used only as a default suggestion. */
+  classHint?: ClassId[];
 }
 
-function opts<T extends string>(...pairs: [T, string][]): AppearanceOption<T>[] {
-  return pairs.map(([id, label]) => ({ id, label }));
+/** All selectable avatars. Broken thin cells are filtered out at bake time. */
+export const AVATAR_CATALOG: AvatarOption[] = [
+  { id: "traveler",   label: "Traveler",   classHint: ["duskrunner"] },
+  { id: "knight",     label: "Knight",     classHint: ["ironsworn", "bulwark"] },
+  { id: "mage",       label: "Mage",       classHint: ["runeweaver", "stormbinder"] },
+  { id: "assassin",   label: "Assassin",   classHint: ["nightveil"] },
+  { id: "noble",      label: "Noble",      classHint: ["dawnkeeper"] },
+  { id: "adventurer", label: "Adventurer", classHint: ["bloodhowl", "duskrunner"] },
+  { id: "barbarian",  label: "Barbarian",  classHint: ["bloodhowl"] },
+  { id: "paladin",    label: "Paladin",    classHint: ["bulwark", "dawnkeeper"] },
+  { id: "ranger",     label: "Ranger",     classHint: ["duskrunner"] },
+  { id: "sorceress",  label: "Sorceress",  classHint: ["runeweaver"] },
+  { id: "warden",     label: "Warden",     classHint: ["bulwark", "ironsworn"] },
+  { id: "shadow",     label: "Shadow",     classHint: ["nightveil"] },
+  { id: "dwarf",      label: "Dwarf",      classHint: ["ironsworn", "bloodhowl"] },
+  { id: "archer",     label: "Archer",     classHint: ["duskrunner"] },
+  { id: "cleric",     label: "Cleric",     classHint: ["dawnkeeper"] },
+  { id: "rogue",      label: "Rogue",      classHint: ["nightveil"] },
+  // spearman / battlemage omitted — bake produced broken thin sprites
+];
+
+/** Only keep avatars that actually have usable art (width ≥ 8). */
+export const AVATARS: AvatarOption[] = AVATAR_CATALOG.filter((a) => {
+  const art = AVATAR_ART[a.id];
+  if (!art?.length) return false;
+  const maxW = Math.max(...art.map((r) => r.trim().length));
+  return maxW >= 8;
+});
+
+export const AVATAR_MAP: Record<string, AvatarOption> = Object.fromEntries(AVATARS.map((a) => [a.id, a]));
+
+export function defaultAvatarForClass(classId: ClassId): string {
+  const hit = AVATARS.find((a) => a.classHint?.includes(classId));
+  return hit?.id ?? AVATARS[0]?.id ?? "knight";
 }
 
-export const APPEARANCE_OPTIONS = {
-  face: opts<Appearance["face"]>(
-    ["young", "Young"], ["mature", "Mature"], ["scarred", "Scarred"],
-    ["noble", "Noble"], ["fierce", "Fierce"], ["calm", "Calm"],
-  ),
-  dress: opts<Appearance["dress"]>(
-    ["traveler", "Traveler"], ["knight", "Knight"], ["mage", "Mage"],
-    ["assassin", "Assassin"], ["noble", "Noble"], ["adventurer", "Adventurer"],
-  ),
-  weapon: opts<Appearance["weapon"]>(
-    ["sword", "Sword"], ["bow", "Bow"], ["staff", "Staff"],
-    ["dagger", "Dagger"], ["axe", "Axe"], ["spear", "Spear"],
-  ),
-} as const;
+export function randomAvatarId(): string {
+  return AVATARS[Math.floor(Math.random() * AVATARS.length)]?.id ?? "knight";
+}
+
+/* ------------------------------------------------------------------ defaults for createGame / migration */
+
+export const DEFAULT_APPEARANCE: Appearance = { avatarId: "knight" };
 
 export const CLASS_DEFAULT_APPEARANCE: Record<ClassId, Appearance> = {
-  ironsworn:   { face: "scarred", dress: "knight",     weapon: "sword" },
-  bulwark:     { face: "mature",  dress: "knight",     weapon: "axe" },
-  bloodhowl:   { face: "fierce",  dress: "adventurer", weapon: "axe" },
-  duskrunner:  { face: "calm",    dress: "traveler",   weapon: "bow" },
-  nightveil:   { face: "fierce",  dress: "assassin",   weapon: "dagger" },
-  runeweaver:  { face: "young",   dress: "mage",       weapon: "staff" },
-  dawnkeeper:  { face: "noble",   dress: "noble",      weapon: "staff" },
-  stormbinder: { face: "mature",  dress: "mage",       weapon: "spear" },
+  ironsworn:   { avatarId: "knight" },
+  bulwark:     { avatarId: "paladin" },
+  bloodhowl:   { avatarId: "barbarian" },
+  duskrunner:  { avatarId: "ranger" },
+  nightveil:   { avatarId: "assassin" },
+  runeweaver:  { avatarId: "mage" },
+  dawnkeeper:  { avatarId: "cleric" },
+  stormbinder: { avatarId: "mage" },
 };
 
-export const DEFAULT_APPEARANCE: Appearance = CLASS_DEFAULT_APPEARANCE.ironsworn;
-
 export function randomAppearance(): Appearance {
-  const pick = <T extends string>(list: readonly AppearanceOption<T>[]): T =>
-    list[Math.floor(Math.random() * list.length)].id;
-  return {
-    face: pick(APPEARANCE_OPTIONS.face),
-    dress: pick(APPEARANCE_OPTIONS.dress),
-    weapon: pick(APPEARANCE_OPTIONS.weapon),
-  };
+  return { avatarId: randomAvatarId() };
 }
 
-/* ------------------------------------------------------------------ ASCII art
- * All portraits target the same manageable size as NPC — 40 cols × ~20 rows.
- * Character is composed from dress (full body base, clean stencil) + weapon
- * overlay on the right side + face tint (eye row highlight). This keeps the
- * art crisp and the customization visible without exploding dimensions.
- */
+/* ------------------------------------------------------------------ ASCII render */
 
 export const PORTRAIT_WIDTH = 40;
 
-export function centerTo(text: string, width: number): string {
-  const t = text.replace(/\s+$/, "");
-  if (t.length >= width) return t.slice(0, width);
-  const left = Math.floor((width - t.length) / 2);
-  return " ".repeat(left) + t + " ".repeat(width - t.length - left);
-}
-
 export interface AsciiLine {
   text: string;
-  tint?: "face" | "dress" | "weapon" | "skin" | "dim";
+  tint?: "dress" | "face" | "weapon" | "skin" | "dim";
 }
-
-/** Which face affects eye row tint — used for color, not geometry. */
-const FACE_EYE_TINT: Record<Appearance["face"], string> = {
-  young: "face",
-  mature: "face",
-  scarred: "face",
-  noble: "face",
-  fierce: "weapon",
-  calm: "face",
-};
 
 export function renderPortrait(a: Appearance): AsciiLine[] {
-  const base = CHARACTER_ART[a.dress] ?? CHARACTER_ART.traveler ?? [];
-  const weap = WEAPON_ART[a.weapon] ?? [];
-
-  // Merge weapon on the right side, bottom-aligned.
-  const width = Math.max(PORTRAIT_WIDTH, ...base.map((r: string) => r.length), ...(weap.map((r: string) => r.length + 28) as number[]));
-  const height = Math.max(base.length, weap.length + 6);
-
-  const lines: AsciiLine[] = [];
-  const eyeRow = Math.round(base.length * 0.28);
-
-  for (let i = 0; i < height; i++) {
-    const baseRow = base[i] ?? " ".repeat(width);
-    const isEye = i === eyeRow;
-    const tint: AsciiLine["tint"] = isEye ? (FACE_EYE_TINT[a.face] as AsciiLine["tint"]) : "dress";
-
-    // If weapon row exists in lower part, splice it at right edge
-    if (i >= height - weap.length) {
-      const wRow = weap[i - (height - weap.length)] ?? "";
-      const merged = baseRow.slice(0, Math.max(0, width - wRow.length - 2)) + "  " + wRow;
-      lines.push({ text: centerTo(merged, width), tint: i >= height - weap.length ? "weapon" : tint });
-    } else {
-      lines.push({ text: centerTo(baseRow, width), tint });
-    }
-  }
-
-  return lines;
+  // Return the art EXACTLY as the gallery thumbnails do. Each row's leading
+  // spaces encode the figure's shape, so rows must never be re-aligned
+  // individually — doing so warps the sprite. The container centres the block.
+  return avatarArt(a?.avatarId ?? "knight").map((row) => ({ text: row, tint: "dress" as const }));
 }
 
+
 export function describeAppearance(a: Appearance): string {
-  const face = APPEARANCE_OPTIONS.face.find((o) => o.id === a.face)?.label ?? a.face;
-  const dress = APPEARANCE_OPTIONS.dress.find((o) => o.id === a.dress)?.label ?? a.dress;
-  const weapon = APPEARANCE_OPTIONS.weapon.find((o) => o.id === a.weapon)?.label ?? a.weapon;
-  return `${face} • ${dress} • ${weapon}`;
+  const id = a?.avatarId ?? "knight";
+  return AVATAR_MAP[id]?.label ?? id;
+}
+
+/** Convenience: art lines for a raw avatar id (used by gallery thumbnails). */
+export function avatarArt(id: string): string[] {
+  return AVATAR_ART[id] ?? AVATAR_ART.knight ?? [];
 }

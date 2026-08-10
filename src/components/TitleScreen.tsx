@@ -5,21 +5,20 @@ import { CLASSES } from "@/data/classes";
 import { SKILL_MAP } from "@/data/skills";
 import { EQUIP_MAP } from "@/data/equipment";
 import {
-  APPEARANCE_OPTIONS, CLASS_DEFAULT_APPEARANCE, describeAppearance, randomAppearance,
+  AVATARS, CLASS_DEFAULT_APPEARANCE, avatarArt, describeAppearance, randomAppearance,
 } from "@/data/appearance";
 import { ATTR_LABEL } from "@/game/formulas";
 import { STARTING_ATTRIBUTE_POINTS } from "@/game/state";
 import { store } from "@/game/store";
 import type { Appearance, AttrKey, Attributes, ClassId } from "@/game/types";
-import { CharacterPortrait } from "./Ascii";
+import { AvatarFrame } from "./Ascii";
 import { Chip, Panel, ThemeCard } from "./ui";
 
-type Step = "appearance" | "name" | "class" | "attributes" | "confirm";
+type Step = "class" | "name" | "attributes" | "confirm";
 
 const STEPS: { id: Step; label: string }[] = [
-  { id: "appearance", label: "Appearance" },
+  { id: "class", label: "Class & Avatar" },
   { id: "name", label: "Name" },
-  { id: "class", label: "Class" },
   { id: "attributes", label: "Attributes" },
   { id: "confirm", label: "Confirm" },
 ];
@@ -28,7 +27,7 @@ const EMPTY_ALLOC: Attributes = { str: 0, dex: 0, int: 0, vit: 0, wis: 0, luk: 0
 
 export default function TitleScreen({ hasSave, onLoad }: { hasSave: boolean; onLoad: () => void }) {
   const [screen, setScreen] = useState<"title" | "create">("title");
-  const [step, setStep] = useState<Step>("appearance");
+  const [step, setStep] = useState<Step>("class");
   const [name, setName] = useState("");
   const [classId, setClassId] = useState<ClassId>("ironsworn");
   const [appearance, setAppearance] = useState<Appearance>(CLASS_DEFAULT_APPEARANCE.ironsworn);
@@ -38,9 +37,6 @@ export default function TitleScreen({ hasSave, onLoad }: { hasSave: boolean; onL
   const spent = (Object.values(alloc) as number[]).reduce((a, b) => a + b, 0);
   const remaining = STARTING_ATTRIBUTE_POINTS - spent;
   const stepIndex = STEPS.findIndex((s) => s.id === step);
-
-  const set = <K extends keyof Appearance>(key: K, value: Appearance[K]) =>
-    setAppearance((a) => ({ ...a, [key]: value }));
 
   if (screen === "title") {
     return (
@@ -104,27 +100,97 @@ export default function TitleScreen({ hasSave, onLoad }: { hasSave: boolean; onL
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
-        <ThemeCard theme="gold" pop className="h-fit lg:sticky lg:top-4">
-          <div className="mono text-center text-[0.6rem] uppercase tracking-[0.3em] text-[var(--ink-faint)]">Portrait — {describeAppearance(appearance)}</div>
-          <div className="my-3 overflow-x-auto">
-            <CharacterPortrait appearance={appearance} scale={1.0} caption={false} />
-          </div>
-          <div className="gold-rule my-2" />
+        {/* Live preview — identical AvatarFrame used in-game on the Character sheet */}
+        <Panel className="h-fit lg:sticky lg:top-4" theme="gold">
+          <AvatarFrame appearance={appearance} />
+
+          <div className="gold-rule my-3" />
+
           <div className="space-y-1 text-center">
-            <div className="font-display text-lg text-[var(--ink)]">{name.trim() || "Unnamed"}</div>
-            <div className="text-[0.75rem] text-[var(--gold-soft)]">{selected.name} • {selected.archetype}</div>
-            <div className="text-[0.66rem] text-[var(--ink-faint)]">{describeAppearance(appearance)}</div>
+            <div className="font-display text-xl text-[var(--ink)]">{name.trim() || "Unnamed"}</div>
+            <div className="text-[0.78rem] italic text-[var(--gold-soft)]">{selected.name} • {selected.archetype}</div>
+            <div className="text-[0.66rem] text-[var(--ink-faint)]">Avatar: {describeAppearance(appearance)}</div>
           </div>
-        </ThemeCard>
+        </Panel>
 
         <div className="space-y-4">
-          {step === "appearance" && (
-            <Panel title="Appearance — Face • Dress • Weapon" theme="violet" right={<button className="btn btn-sm" onClick={() => setAppearance(randomAppearance())}>🎲 RANDOMIZE</button>}>
-              <p className="mb-3 text-[0.8rem] text-[var(--ink-dim)]">All portraits are the same manageable size as NPCs — 40×20 — for a clean consistent look. Face changes eye focus, dress is your outfit, weapon is shown at your side.</p>
-              <div className="space-y-3">
-                <OptionRow label="Face"   options={APPEARANCE_OPTIONS.face}   value={appearance.face}   onChange={(v) => set("face", v)} />
-                <OptionRow label="Dress"  options={APPEARANCE_OPTIONS.dress}  value={appearance.dress}  onChange={(v) => set("dress", v)} />
-                <OptionRow label="Weapon" options={APPEARANCE_OPTIONS.weapon} value={appearance.weapon} onChange={(v) => set("weapon", v)} />
+          {step === "class" && (
+            <Panel
+              title="Choose Discipline & Character Avatar"
+              theme="gold"
+              right={<button className="btn btn-sm" onClick={() => { setAppearance(randomAppearance()); }}>🎲 RANDOMIZE AVATAR</button>}
+            >
+              <p className="mb-3 text-[0.8rem] text-[var(--ink-dim)]">
+                Select your class discipline. Each class comes with a matched character avatar, or you can pick any other clean full-body avatar below.
+              </p>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {CLASSES.map((c) => {
+                  const active = c.id === classId;
+                  return (
+                    <button
+                      key={c.id}
+                      onClick={() => {
+                        setClassId(c.id);
+                        setAppearance(CLASS_DEFAULT_APPEARANCE[c.id]);
+                      }}
+                      className={`slot-card p-3 text-left ${active ? "panel-gold" : ""}`}
+                      style={active ? { borderColor: "var(--edge-strong)" } : undefined}
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-display text-[0.98rem] text-[var(--ink)]">{c.name}</span>
+                        <span className="text-[0.62rem] uppercase tracking-wider text-[var(--ink-faint)]">{c.role}</span>
+                      </div>
+                      <p className="mt-1 text-[0.75rem] italic text-[var(--gold-soft)]">{c.tagline}</p>
+                      <p className="mt-1.5 text-[0.75rem] leading-snug text-[var(--ink-dim)]">{c.playstyle}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="panel-inset mt-4 p-3">
+                <div className="font-display mb-2 text-[0.85rem] text-[var(--gold-soft)]">Available Character Avatars (40×20 clean NPCs style)</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+                  {AVATARS.map((av) => {
+                    const active = appearance.avatarId === av.id;
+                    const art = avatarArt(av.id);
+                    return (
+                      <button
+                        key={av.id}
+                        onClick={() => setAppearance({ avatarId: av.id })}
+                        className={`slot-card p-2 text-center ${active ? "panel-gold" : ""}`}
+                        style={active ? { borderColor: "var(--edge-strong)" } : undefined}
+                        aria-pressed={active}
+                      >
+                        <span className="flex h-[7rem] items-center justify-center overflow-hidden">
+                          <pre
+                            className="mono inline-block text-left leading-none"
+                            style={{
+                              fontFamily: "'Courier New', Courier, monospace",
+                              fontSize: "0.26rem",
+                              color: active ? "var(--gold-soft)" : "var(--ink-dim)",
+                              textShadow: active ? "0 0 6px rgba(217,164,65,0.3)" : undefined,
+                            }}
+                          >
+                            {art.join("\n")}
+                          </pre>
+                        </span>
+                        <div className={`mt-1 text-[0.68rem] font-semibold ${active ? "text-[var(--gold-soft)]" : "text-[var(--ink-dim)]"}`}>
+                          {av.label}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="panel-inset mt-3 p-3">
+                <div className="text-[0.8rem] text-[var(--gold-soft)]">Passive — {selected.passive.name}</div>
+                <p className="mt-1 text-[0.78rem] text-[var(--ink-dim)]">{selected.passive.description}</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {selected.startingSkills.map((s) => <Chip key={s} tone="gold">{SKILL_MAP[s]?.name ?? s}</Chip>)}
+                  {Object.values(selected.startingGear).map((g) => <Chip key={g}>{EQUIP_MAP[g]?.name ?? g}</Chip>)}
+                </div>
               </div>
             </Panel>
           )}
@@ -143,43 +209,6 @@ export default function TitleScreen({ hasSave, onLoad }: { hasSave: boolean; onL
               <p className="mt-2 text-center text-[0.72rem] text-[var(--ink-faint)]">
                 {name.trim().length < 2 ? "Names need at least two characters." : "The Verge will remember this name. Press Enter to continue."}
               </p>
-            </Panel>
-          )}
-
-          {step === "class" && (
-            <Panel title="Choose a Discipline" theme="gold">
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {CLASSES.map((c) => {
-                  const active = c.id === classId;
-                  return (
-                    <button
-                      key={c.id}
-                      onClick={() => {
-                        setClassId(c.id);
-                        const d = CLASS_DEFAULT_APPEARANCE[c.id];
-                        setAppearance((a) => ({ ...a, dress: d.dress, weapon: d.weapon }));
-                      }}
-                      className={`slot-card p-3 text-left ${active ? "panel-gold" : ""}`}
-                      style={active ? { borderColor: "var(--edge-strong)" } : undefined}
-                    >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-display text-[0.98rem] text-[var(--ink)]">{c.name}</span>
-                        <span className="text-[0.62rem] uppercase tracking-wider text-[var(--ink-faint)]">{c.role}</span>
-                      </div>
-                      <p className="mt-1 text-[0.75rem] italic text-[var(--gold-soft)]">{c.tagline}</p>
-                      <p className="mt-1.5 text-[0.75rem] leading-snug text-[var(--ink-dim)]">{c.playstyle}</p>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="panel-inset mt-3 p-3">
-                <div className="text-[0.8rem] text-[var(--gold-soft)]">Passive — {selected.passive.name}</div>
-                <p className="mt-1 text-[0.78rem] text-[var(--ink-dim)]">{selected.passive.description}</p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {selected.startingSkills.map((s) => <Chip key={s} tone="gold">{SKILL_MAP[s]?.name ?? s}</Chip>)}
-                  {Object.values(selected.startingGear).map((g) => <Chip key={g}>{EQUIP_MAP[g]?.name ?? g}</Chip>)}
-                </div>
-              </div>
             </Panel>
           )}
 
@@ -214,7 +243,7 @@ export default function TitleScreen({ hasSave, onLoad }: { hasSave: boolean; onL
                   <div className="text-[0.66rem] uppercase tracking-[0.2em] text-[var(--ink-faint)]">Identity</div>
                   <div className="font-display mt-1 text-lg text-[var(--ink)]">{name.trim() || "Unnamed"}</div>
                   <div className="text-[0.78rem] text-[var(--gold-soft)]">{selected.name} — {selected.archetype}</div>
-                  <div className="mt-1 text-[0.72rem] text-[var(--ink-faint)]">{describeAppearance(appearance)}</div>
+                  <div className="mt-1 text-[0.72rem] text-[var(--ink-faint)]">Avatar: {describeAppearance(appearance)}</div>
                 </div>
                 <div className="panel-inset p-3">
                   <div className="text-[0.66rem] uppercase tracking-[0.2em] text-[var(--ink-faint)]">Attributes</div>
@@ -232,7 +261,9 @@ export default function TitleScreen({ hasSave, onLoad }: { hasSave: boolean; onL
               <p className="mt-3 text-[0.8rem] italic leading-relaxed text-[var(--ink-dim)]">
                 Your journey begins in Eldermere. A strange darkness has appeared beyond the western forest.
               </p>
-              <button className="btn btn-gold btn-lg mt-4 w-full pulse-gold" onClick={() => store.newGame(name, classId, appearance, alloc)}>BEGIN THE ADVENTURE</button>
+              <button className="btn btn-gold btn-lg mt-4 w-full pulse-gold" onClick={() => store.newGame(name, classId, appearance, alloc)}>
+                BEGIN THE ADVENTURE
+              </button>
             </Panel>
           )}
 
@@ -243,18 +274,5 @@ export default function TitleScreen({ hasSave, onLoad }: { hasSave: boolean; onL
         </div>
       </div>
     </main>
-  );
-}
-
-function OptionRow<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="w-24 shrink-0 text-[0.75rem] text-[var(--ink-dim)]">{label}</span>
-      <div className="flex flex-wrap gap-1">
-        {options.map((o) => (
-          <button key={o.id} onClick={() => onChange(o.id)} className={`btn btn-sm ${value === o.id ? "btn-gold" : ""}`}>{o.label}</button>
-        ))}
-      </div>
-    </div>
   );
 }

@@ -8,7 +8,8 @@ import { commitAttributes } from "@/game/engine";
 import { store } from "@/game/store";
 import type { AttrKey, Attributes, GameState, StatBlock } from "@/game/types";
 import { Bar, Chip, Hint, Panel, StatLine } from "../ui";
-import { CharacterPortrait } from "../Ascii";
+import { AvatarFrame } from "../Ascii";
+import { describeAppearance } from "@/data/appearance";
 
 const EMPTY_ALLOC: Attributes = { str: 0, dex: 0, int: 0, vit: 0, wis: 0, luk: 0 };
 
@@ -27,8 +28,11 @@ export default function CharacterPanel({ state }: { state: GameState }) {
       <div className="space-y-4">
         <Panel gold theme="gold">
           <div className="text-center">
-            <CharacterPortrait appearance={state.character.appearance} caption={false} scale={1} className="mb-2" />
-            <div className="mono text-[0.66rem] uppercase tracking-[0.3em] text-[var(--ink-faint)]">{title?.name ?? "Untitled"}</div>
+            <div className="mono mb-2 text-[0.6rem] uppercase tracking-[0.3em] text-[var(--ink-faint)]">
+              {cls.name} — {describeAppearance(state.character.appearance)}
+            </div>
+            <AvatarFrame appearance={state.character.appearance} className="mb-2" />
+            <div className="mono mt-2 text-[0.66rem] uppercase tracking-[0.3em] text-[var(--ink-faint)]">{title?.name ?? "Untitled"}</div>
             <h2 className="font-display title-glow mt-1 text-3xl text-[var(--gold-soft)]">{state.character.name}</h2>
             <p className="mt-1 text-[0.82rem] text-[var(--ink-dim)]">Level {state.character.level} {cls.name} · {cls.archetype}</p>
             <div className="gold-rule my-3" />
