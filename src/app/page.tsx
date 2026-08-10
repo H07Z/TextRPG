@@ -257,9 +257,10 @@ function GameShell({ state, tab, setTab }: { state: GameState; tab: Tab; setTab:
 /* ------------------------------------------------------------------ auto-hunt view */
 function AutoHuntView({ state }: { state: GameState }) {
   const region = REGION_MAP[state.world.currentRegion];
-  const scene = sceneFor(state.world.currentRegion);
-  const stats = computeStats(state).total;
   const c = state.combat ?? state.lastCombat;
+  const isRiftOrDungeon = Boolean(c?.rift || c?.dungeon);
+  const scene = sceneFor(state.world.currentRegion, isRiftOrDungeon);
+  const stats = computeStats(state).total;
   const monster = c ? MONSTER_MAP[c.monsterId] : null;
 
   return (
@@ -295,6 +296,23 @@ function AutoHuntView({ state }: { state: GameState }) {
             ].join(", "),
           }}
         />
+        {/* ASCII Environment / Dungeon Backdrop — dim, low-contrast text so Player & Monster stand out sharply */}
+        {scene.asciiBg && (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-6 z-0 flex justify-center overflow-hidden opacity-25"
+            style={{
+              color: scene.horizon,
+              fontFamily: "'Courier New', Courier, monospace",
+              fontSize: "0.45rem",
+              lineHeight: "1.0",
+              letterSpacing: "0.01em",
+            }}
+          >
+            <pre className="mono inline-block text-center leading-none">
+              {scene.asciiBg.join("\n")}
+            </pre>
+          </div>
+        )}
         {/* Region caption */}
         <div className="absolute left-3 top-2 z-10 mono text-[0.55rem] uppercase tracking-[0.25em] text-[var(--ink-faint)]">
           {region.name} · {scene.label}

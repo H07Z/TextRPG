@@ -1,7 +1,8 @@
 /**
- * Battle-scene backdrops for the auto-hunt view — one palette per region so the
- * arena visually matches wherever the player is hunting.
+ * Battle-scene backdrops for auto-hunt and auto-descend view.
+ * Uses low-contrast, monochromatic ASCII environment landscapes + region color palettes.
  */
+
 export interface SceneTheme {
   /** Vertical sky gradient (top → horizon). */
   sky: string;
@@ -15,6 +16,8 @@ export interface SceneTheme {
   particleOpacity: number;
   /** Short caption shown on the scene. */
   label: string;
+  /** Low-contrast ASCII environment backdrop lines. */
+  asciiBg: string[];
 }
 
 const DEFAULT_SCENE: SceneTheme = {
@@ -24,6 +27,40 @@ const DEFAULT_SCENE: SceneTheme = {
   particle: "#ffffff",
   particleOpacity: 0.25,
   label: "The Verge",
+  asciiBg: [
+    ` .========================================================================. `,
+    ` | ::  /\\                            /\\                            /\\  :: | `,
+    ` | :: /  \\                          /  \\                          /  \\ :: | `,
+    ` | :: |  |                          |  |                          |  | :: | `,
+    ` |_|_|__|___________________________|__|__________________________|_|_|_| `,
+    `[========================================================================]`,
+    ` |  _  _   _  _   _  _   _  _   _  _   _  _   _  _   _  _   _  _   _  _   | `,
+    ` |_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_| `,
+  ],
+};
+
+/** Dedicated 8-bit pixel-art style Dungeon / Cavern ASCII backdrop for Everdark Rift & Dungeons */
+export const RIFT_SCENE: SceneTheme = {
+  sky: "linear-gradient(180deg, #04030a 0%, #0a0818 45%, #120e28 75%, #1a1638 100%)",
+  ground: "linear-gradient(180deg, transparent, rgba(140,110,255,0.06) 40%, rgba(120,90,230,0.12))",
+  horizon: "rgba(160,130,255,0.20)",
+  particle: "#c8b8ff",
+  particleOpacity: 0.35,
+  label: "The Everdark Rift (Dungeon)",
+  asciiBg: [
+    ` .========================================================================. `,
+    ` | ::  /\\                            /\\                            /\\  :: | `,
+    ` | :: /  \\                          /  \\                          /  \\ :: | `,
+    ` | :: |  |                          |  |                          |  | :: | `,
+    ` | :: |  |~~~~~~~~~~~~~~~)(~~~~~~~~~|  |~~~~~~~~~~~~~~~)(~~~~~~~~~|  | :: | `,
+    ` | :: |  |               ||         |  |               ||         |  | :: | `,
+    ` |_|_|__|________________||_________|__|_______________||_________|__|_|_| `,
+    `[========================================================================]`,
+    ` |  _  _   _  _   _  _   _  _   _  _   _  _   _  _   _  _   _  _   _  _   | `,
+    ` | | || | | || | | || | | || | | || | | || | | || | | || | | || | | || | | `,
+    ` |_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_|_||_|_| `,
+    `/========================================================================\\`,
+  ],
 };
 
 export const SCENE_THEMES: Record<string, SceneTheme> = {
@@ -35,6 +72,19 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#ffd9a0",
     particleOpacity: 0.32,
     label: "Lantern-lit fields",
+    asciiBg: [
+      `       ___|___                                ___|___       `,
+      `       \\  |  /                                \\  |  /       `,
+      `        \\ | /                                  \\ | /        `,
+      `  =======|o|=======                      =======|o|=======  `,
+      `        / | \\                                  / | \\        `,
+      `       /  |  \\                                /  |  \\       `,
+      `      |=======|                              |=======|      `,
+      `  .---'-------'---.                      .---'-------'---.  `,
+      `  |               |                      |               |  `,
+      `  |  o     o     o|                      |  o     o     o|  `,
+      `==|===============|======================|===============|==`,
+    ],
   },
   // Ancient tally-forest — deep green canopy dark.
   whisperbark: {
@@ -44,6 +94,17 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#9fe8b8",
     particleOpacity: 0.22,
     label: "Under the tally-trees",
+    asciiBg: [
+      `    ,@@@@@,             ,@@@@@@@@,            ,@@@@@,       `,
+      `  ,@@@@@@@@@,         ,@@@@@@@@@@@@,        ,@@@@@@@@@,     `,
+      ` @@@@@@@@@@@@@       @@@@@@@@@@@@@@@@      @@@@@@@@@@@@@    `,
+      `  @@@  |||  @@@       @@@@  ||||  @@@@      @@@  |||  @@@   `,
+      `   @@\\ ||| /@@         @@\\  ||||  /@@        @@\\ ||| /@@    `,
+      `    ===\\|/===           ===\\||||/===          ===\\|/===     `,
+      `       |||                 ||||                  |||        `,
+      `       |||                 ||||                  |||        `,
+      `_______|||_________________||||__________________|||________`,
+    ],
   },
   // Frost-bitten barrow moor — pale, cold, bleached.
   cairnfall: {
@@ -53,6 +114,17 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#dceaff",
     particleOpacity: 0.42,
     label: "Frost-bitten moor",
+    asciiBg: [
+      `      .=======.                                .=======.    `,
+      `     /  _____  \\                              /  _____  \\   `,
+      `    |  /     \\  |                            |  /     \\  |  `,
+      `    | |  o o  | |                            | |  o o  | |  `,
+      `    |_|_______|_|                            |_|_______|_|  `,
+      `   [===========]                            [===========]   `,
+      `   /  _  _   _  \\                          /  _  _   _  \\  `,
+      `  |  | || | | |  |                        |  | || | | |  |  `,
+      `__|_ |_||_|_|_|__|_______________________|_|_||_|_|_|__|_|__`,
+    ],
   },
   // Permanent thunderhead — violet storm light.
   skyfang: {
@@ -62,6 +134,16 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#cbc4ff",
     particleOpacity: 0.30,
     label: "Beneath the thunderhead",
+    asciiBg: [
+      `       /\\                                          /\\       `,
+      `      /  \\        /\\                            /  \\        `,
+      `     /    \\      /  \\     /\\                   /    \\       `,
+      `    /      \\    /    \\   /  \\                 /      \\      `,
+      `   /        \\  /      \\ /    \\               /        \\     `,
+      `  /==========\\/========\\======\\             /==========\\    `,
+      ` /            \\        /       \\           /            \\   `,
+      `/______________\\______/_________\\_________/______________\\  `,
+    ],
   },
   // Glass desert — hot amber haze.
   sunsear: {
@@ -71,6 +153,16 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#ffe0a8",
     particleOpacity: 0.28,
     label: "Fused glass flats",
+    asciiBg: [
+      `       /\\                                          /\\       `,
+      `      /  \\                                        /  \\      `,
+      `     | || |                                      | || |     `,
+      `     | || |        .----------------.            | || |     `,
+      `     | || |       /                  \\           | || |     `,
+      `   ._|_||_|_     /                    \\        ._|_||_|_    `,
+      `  /=========\\===/======================\\======/=========\\   `,
+      ` /           \\ /                        \\    /           \\  `,
+    ],
   },
   // Black water and flowering rot — sickly green swamp.
   mirebloom: {
@@ -80,6 +172,15 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#b6f5c8",
     particleOpacity: 0.35,
     label: "Black water, no horizon",
+    asciiBg: [
+      `      /\\                                            /\\      `,
+      `     /  \\       ,~~~~~.                            /  \\     `,
+      `    /    \\     (       )                          /    \\    `,
+      `   |  ||  |     ~-...-~                          |  ||  |   `,
+      `   |  ||  |   ~~~~~~~~~~~~~~~~~                  |  ||  |   `,
+      `  /|__||__|\\=/=================\\================/|__||__|\\  `,
+      ` /          /                   \\              /          \\ `,
+    ],
   },
   // Unburied war under grey light — desaturated ash.
   rendfields: {
@@ -89,6 +190,15 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#d8d8de",
     particleOpacity: 0.24,
     label: "Grey light, unburied",
+    asciiBg: [
+      `     /|                                            /|       `,
+      `    / |                                           / |       `,
+      `   /__|=====.                                    /__|=====. `,
+      `      |                                             |       `,
+      `      |            \\===/           \\===/            |       `,
+      `   .=='==.        [=====]         [=====]        .=='==.    `,
+      `  /=======\\======/=======\\=======/=======\\======/=======\\   `,
+    ],
   },
   // Machine-cut caverns — near-black with forge red.
   deepworks: {
@@ -98,6 +208,14 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#ffb08a",
     particleOpacity: 0.30,
     label: "Past where light is legal",
+    asciiBg: [
+      `   |======|                                    |======|     `,
+      `   | (o)  |                                    | (o)  |     `,
+      `   |  ||  |          .--------------.          |  ||  |     `,
+      `   |  ||  |         /                \\         |  ||  |     `,
+      `  /|__||__|\\=======/==================\\=======/|__||__|\\    `,
+      ` /          \\     /                    \\     /          \\   `,
+    ],
   },
   // Basalt under a burning sky — deep red.
   cinderclaw: {
@@ -107,6 +225,14 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#ff9e7a",
     particleOpacity: 0.40,
     label: "Under a burning sky",
+    asciiBg: [
+      `   /\\/\\/\\/\\                                    /\\/\\/\\/\\     `,
+      `   ||||||||                                    ||||||||     `,
+      `   ||||||||          ,============,            ||||||||     `,
+      `   ||||||||         /  /\\      /\\  \\           ||||||||     `,
+      `  /========\\=======/==/  \\====/  \\==\\=========/========\\    `,
+      ` /          \\     /    \\    /    \\  \\        /          \\   `,
+    ],
   },
   // Where the world stops being specific — void violet.
   nullspire: {
@@ -116,9 +242,17 @@ export const SCENE_THEMES: Record<string, SceneTheme> = {
     particle: "#e0ccff",
     particleOpacity: 0.34,
     label: "Where the map ends",
+    asciiBg: [
+      `     .==.                   ✦                    .==.       `,
+      `    /    \\        ✦                             /    \\      `,
+      `   |  ||  |                 .--------.         |  ||  |     `,
+      `   |  ||  |                /          \\        |  ||  |     `,
+      `  /|__||__|\\==============/============\\======/|__||__|\\    `,
+    ],
   },
 };
 
-export function sceneFor(regionId: string): SceneTheme {
+export function sceneFor(regionId: string, isRiftOrDungeon = false): SceneTheme {
+  if (isRiftOrDungeon) return RIFT_SCENE;
   return SCENE_THEMES[regionId] ?? DEFAULT_SCENE;
 }
